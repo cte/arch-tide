@@ -8,6 +8,7 @@ chatgpt.desktop                         # ChatGPT (includes Codex)
 com.anthropic.Claude.desktop            # Claude
 com.mitchellh.ghostty.desktop           # Ghostty
 google-chrome.desktop                   # Google Chrome
+com.moonlight_stream.Moonlight.desktop  # Moonlight (remote desktop: vega over Sunshine)
 org.neovim.nvim.desktop                 # Neovim
 slack.desktop                           # Slack
 # thunar.desktop                        # Thunar File Manager (uninstalled; Yazi replaces it)
