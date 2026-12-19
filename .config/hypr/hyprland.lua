@@ -86,6 +86,11 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("qs -c appswitch")          -- app switcher panel (~/.config/quickshell/appswitch)
     hl.exec_cmd("qs -c launcher")           -- app menu / command palette (~/.config/quickshell/launcher)
     hl.exec_cmd("qs -c tide")               -- volume/brightness pop-up and power menu (~/.config/quickshell/tide)
+    hl.exec_cmd("qs -c overview")           -- Mission Control (~/.config/quickshell/overview)
+    -- Clipboard history for the palette (Super+Shift+V). cliphist skips what password
+    -- managers mark as sensitive.
+    hl.exec_cmd("wl-paste --type text --watch cliphist store")
+    hl.exec_cmd("wl-paste --type image --watch cliphist store")
 end)
 
 
@@ -315,6 +320,9 @@ hl.gesture({
     direction = "horizontal",
     action = "workspace"
 })
+-- Mission Control (~/.config/quickshell/overview): swipe up with three fingers to open, down to close
+hl.gesture({ fingers = 3, direction = "up",   action = function() hl.dispatch(hl.dsp.event("overview\topen")) end })
+hl.gesture({ fingers = 3, direction = "down", action = function() hl.dispatch(hl.dsp.event("overview\tclose")) end })
 
 -- Per-device config goes here, see https://wiki.hypr.land/configuring/core/devices/
 -- (device names come from `hyprctl devices`)
@@ -339,6 +347,8 @@ hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + SPACE", menu)
+hl.bind(mainMod .. " + SHIFT + V", hl.dsp.event("launcher\tclipboard"))  -- palette on the clipboard history
+hl.bind(mainMod .. " + ALT + up", hl.dsp.event("overview\ttoggle"))      -- Mission Control (ALT = key labelled Ctrl)
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + T", hl.dsp.layout("togglesplit"))    -- dwindle only (was SUPER+J)
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen())
@@ -504,6 +514,12 @@ hl.layer_rule({
     match        = { namespace = "^launcher$" },
     blur         = true,
     ignore_alpha = 0.3,
+})
+hl.layer_rule({
+    name         = "blur-overview",                  -- Mission Control's frosted backdrop
+    match        = { namespace = "^overview$" },
+    blur         = true,
+    ignore_alpha = 0.5,
 })
 hl.layer_rule({
     name         = "blur-tide-popups",               -- volume/brightness pill and power menu

@@ -11,6 +11,11 @@
 // Ranking:     match quality first, then how often you've launched it
 //              (counts kept in ~/.local/state/quickshell/by-shell/<id>/launches.json).
 // Keys:        type to filter · Up/Down or Ctrl+P/N · Enter opens · Esc closes
+//
+// Clipboard history: Super+Shift+V (a "launcher\tclipboard" event) opens the palette on
+// cliphist's history (Hyprland runs "wl-paste --watch cliphist store"). Enter copies the
+// item back to the clipboard, Ctrl+Backspace (the key labelled Alt, then Backspace)
+// deletes it. The pane on the right previews the selected text or image.
 
 import QtQuick
 import Quickshell
@@ -33,7 +38,8 @@ ShellRoot {
     readonly property color keyBg:     Tide.control
     readonly property string font:     Tide.font
     readonly property string iconFont: Tide.iconFont
-    readonly property int    panelWidth: 620
+    readonly property int    panelWidth: mode === "clip" ? 880 : 620
+    readonly property int    previewWidth: 320        // clipboard mode's preview pane
     readonly property int    rowHeight:  Tide.rowHeight
     readonly property int    maxListHeight: 9 * Tide.rowHeight + 2 * 34 + 2 * Tide.pad
     readonly property int    markSize:   17
@@ -82,6 +88,9 @@ ShellRoot {
     property int    selected: 0          // index into root.selectable
     property var    items: []            // rows: {type:"header",label} | {type:"app"|"cmd", ...}
     property var    selectable: []       // indices of non-header rows in items
+    property string mode: "apps"         // "apps" (apps and commands) or "clip" (clipboard history)
+    property var    clips: []            // clipboard history: {id, line, name, image, info}
+    property bool   clipsLoaded: false
 
     // Desktop entries load lazily; depending on the count rebuilds once they arrive.
     readonly property int entryCount: DesktopEntries.applications.values.length
@@ -98,7 +107,71 @@ ShellRoot {
           cmd: [home + "/.config/hypr/scripts/wallpaper.sh", "next"] },
         { name: "Random wallpaper", glyph: 0xF0E09, keywords: "wallpaper background shuffle",
           cmd: [home + "/.config/hypr/scripts/wallpaper.sh", "random"] },
+        { name: "Clipboard history", glyph: 0xF0192, keywords: "clipboard paste copied history",
+          action: "clip" },
+        { name: "Clear clipboard history", glyph: 0xF0A7A, keywords: "clipboard clear wipe erase history",
+          cmd: ["cliphist", "wipe"] },
     ]
+
+    // ---- clipboard history (cliphist) ----------------------------------------------------
+    readonly property string clipCache: home + "/.cache/quickshell/clipboard"
+    Process {
+        id: clipList
+        command: ["cliphist", "list"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const out = [];
+                for (const line of text.split("\n")) {
+                    const tab = line.indexOf("\t");
+                    if (tab < 0) continue;
+                    const id = line.slice(0, tab), body = line.slice(tab + 1);
+                    // Images list as "[[ binary data 52 KiB png 1920x1080 ]]"
+                    const m = body.match(/^\[\[ binary data (.+?) (\w+) (\d+x\d+) \]\]$/);
+                    if (m) out.push({ type: "clip", key: "clip", id: id, line: line, image: true, ext: m[2],
+                                      name: "Image  " + m[3].replace("x", " × "), info: m[2].toUpperCase() + " · " + m[1] });
+                    else out.push({ type: "clip", key: "clip", id: id, line: line, image: false,
+                                    name: body.replace(/\s+/g, " ").trim() || "(blank)" });
+                }
+                root.clips = out;
+                root.clipsLoaded = true;
+                root.rebuild();
+            }
+        }
+    }
+    // Full text, or the image saved to a file, of the selected item for the preview pane.
+    property string previewText: ""
+    property string previewImage: ""
+    Process {
+        id: clipPreview
+        property string forId: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (!root.current || root.current.id !== clipPreview.forId) return;
+                if (root.current.image) root.previewImage = "file://" + text.trim();
+                else root.previewText = text;
+            }
+        }
+    }
+    function loadPreview() {
+        previewText = ""; previewImage = "";
+        const c = current;
+        if (mode !== "clip" || !c || c.type !== "clip") return;
+        clipPreview.running = false;
+        clipPreview.forId = c.id;
+        clipPreview.command = c.image
+            ? ["sh", "-c", 'mkdir -p "$2" && f="$2/$1.$3" && { [ -s "$f" ] || cliphist decode "$1" > "$f"; } && echo "$f"',
+               "sh", c.id, clipCache, c.ext]
+            : ["sh", "-c", 'cliphist decode "$1" | head -c 6000', "sh", c.id];
+        clipPreview.running = true;
+    }
+    onCurrentChanged: loadPreview()
+    function deleteClip(item) {
+        if (!item || item.type !== "clip") return;
+        const p = Qt.createQmlObject('import Quickshell.Io; Process {}', root);
+        p.command = ["sh", "-c", 'printf "%s\n" "$1" | cliphist delete', "sh", item.line];
+        p.exited.connect(() => { p.destroy(); clipList.running = true; });
+        p.running = true;
+    }
 
     // ---- launch counts (for ranking) -------------------------------------------------
     FileView {
@@ -159,6 +232,16 @@ ShellRoot {
 
     function rebuild() {
         const q = root.query.trim().toLowerCase();
+        if (root.mode === "clip") {
+            const rows = [], sel = [];
+            const hits = root.clips.filter(c => !q || c.name.toLowerCase().includes(q));
+            if (hits.length) rows.push({ type: "header", label: "Clipboard history" });
+            for (const c of hits) { sel.push(rows.length); rows.push(c); }
+            root.items = rows;
+            root.selectable = sel;
+            if (root.selected >= sel.length) root.selected = Math.max(0, sel.length - 1);
+            return;
+        }
         const apps = [];
         for (const e of DesktopEntries.applications.values) {
             if (e.noDisplay) continue;
@@ -170,7 +253,7 @@ ShellRoot {
         for (const c of root.commands) {
             const key = "cmd:" + c.name;
             const s = q ? scoreFields(q, [c.name, c.keywords]) : 1;
-            if (s > 0) cmds.push({ type: "cmd", key: key, name: c.name, glyph: c.glyph, cmd: c.cmd, score: s, uses: launchCount(key) });
+            if (s > 0) cmds.push({ type: "cmd", key: key, name: c.name, glyph: c.glyph, cmd: c.cmd, action: c.action, score: s, uses: launchCount(key) });
         }
         const order = (a, b) => (b.score - a.score) || (b.uses - a.uses) || a.name.localeCompare(b.name);
         apps.sort(order);
@@ -203,7 +286,13 @@ ShellRoot {
 
     function activate(item) {
         if (!item) return;
+        if (item.type === "clip") {
+            Quickshell.execDetached(["sh", "-c", 'cliphist decode "$1" | wl-copy', "sh", item.id]);
+            close();
+            return;
+        }
         bumpCount(item.key);
+        if (item.action === "clip") { showClipboard(); return; }
         if (item.type === "app") {
             const e = item.entry;
             if (e.runInTerminal) Quickshell.execDetached(["ghostty", "-e"].concat(e.command));
@@ -214,7 +303,9 @@ ShellRoot {
         close();
     }
 
-    function show() {
+    function show(asMode) {
+        mode = asMode || "apps";
+        if (mode === "clip") { clipsLoaded = false; clips = []; clipList.running = true; }
         // Re-apply the allowlist (hides non-listed apps); entries refresh on change.
         Quickshell.execDetached(["python3", "-I", home + "/.config/quickshell/launcher/sync-allowlist.py"]);
         markList.running = true;          // pick up marks added since the last open
@@ -222,6 +313,7 @@ ShellRoot {
         input.text = "";
         selected = 0;
         rebuild();
+        loadPreview();
         hoverOrigin = null;
         open = true;
         list.contentY = 0;
@@ -229,6 +321,8 @@ ShellRoot {
     }
     function close() { open = false; }
     function toggle() { open ? close() : show(); }
+    function showClipboard() { show("clip"); }
+    function toggleClipboard() { open && mode === "clip" ? close() : showClipboard(); }
 
     // Hover selects a row only after the pointer really moves. When the palette opens
     // under a parked pointer, Wayland reports a position anyway; that first report is
@@ -247,6 +341,8 @@ ShellRoot {
         function toggle(): void { root.toggle(); }
         function open(): void { root.show(); }
         function close(): void { root.close(); }
+        function clipboard(): void { root.toggleClipboard(); }
+        function clipboardSearch(text: string): void { root.showClipboard(); input.text = text; }
         // Open with text already typed (handy for testing and scripts).
         function search(text: string): void { root.show(); input.text = text; }
         // Launch the top result for some text, e.g. "qs -c launcher ipc call launcher launch slack".
@@ -258,6 +354,7 @@ ShellRoot {
             if (event.name !== "custom") return;
             const f = event.data.trim().split("\t");
             if (f[0] === "launcher" && f[1] === "toggle") root.toggle();
+            if (f[0] === "launcher" && f[1] === "clipboard") root.toggleClipboard();
         }
     }
 
@@ -313,7 +410,7 @@ ShellRoot {
 
                     Text {
                         visible: !input.text
-                        text: "Search for apps and commands…"
+                        text: root.mode === "clip" ? "Search clipboard history…" : "Search for apps and commands…"
                         color: root.faint
                         font: input.font
                     }
@@ -321,6 +418,7 @@ ShellRoot {
                     Keys.onPressed: (ev) => {
                         const ctrl = ev.modifiers & Qt.ControlModifier;
                         if (ev.key === Qt.Key_Escape) { root.close(); ev.accepted = true; }
+                        else if (root.mode === "clip" && ctrl && ev.key === Qt.Key_Backspace) { root.deleteClip(root.current); ev.accepted = true; }
                         else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) { root.activate(root.current); ev.accepted = true; }
                         else if (ev.key === Qt.Key_Down || ev.key === Qt.Key_Tab || (ctrl && (ev.key === Qt.Key_N || ev.key === Qt.Key_J))) { root.move(1); ev.accepted = true; }
                         else if (ev.key === Qt.Key_Up || ev.key === Qt.Key_Backtab || (ctrl && (ev.key === Qt.Key_P || ev.key === Qt.Key_K))) { root.move(-1); ev.accepted = true; }
@@ -335,13 +433,15 @@ ShellRoot {
             Item {
                 id: listWrap
                 y: header.height + 1
-                width: parent.width
-                height: root.items.length ? Math.min(column.height + 2 * Tide.pad, root.maxListHeight) : 64
+                width: root.mode === "clip" ? parent.width - root.previewWidth - 1 : parent.width
+                height: root.mode === "clip" ? root.maxListHeight
+                      : root.items.length ? Math.min(column.height + 2 * Tide.pad, root.maxListHeight) : 64
 
                 Text {
                     visible: !root.items.length
                     anchors.centerIn: parent
-                    text: "No results"
+                    text: root.mode !== "clip" ? "No results"
+                        : !root.clipsLoaded ? "" : root.query ? "No matches" : "Nothing copied yet"
                     color: root.dim
                     font { family: root.font; pixelSize: 13 }
                 }
@@ -413,11 +513,12 @@ ShellRoot {
                                     }
                                     // Command: a plain white glyph, like the marks
                                     Text {
-                                        visible: row.modelData.type === "cmd"
+                                        visible: row.modelData.type === "cmd" || row.modelData.type === "clip"
                                         anchors { left: parent.left; leftMargin: Tide.inset; verticalCenter: parent.verticalCenter }
                                         width: 20
                                         horizontalAlignment: Text.AlignHCenter
-                                        text: row.modelData.type === "cmd" ? String.fromCodePoint(row.modelData.glyph) : ""
+                                        text: row.modelData.type === "cmd" ? String.fromCodePoint(row.modelData.glyph)
+                                            : row.modelData.type === "clip" ? String.fromCodePoint(row.modelData.image ? 0xF02E9 : 0xF0192) : ""
                                         color: root.fg
                                         opacity: row.isSel ? 1.0 : 0.85
                                         font { family: root.iconFont; pixelSize: root.markSize }
@@ -434,7 +535,8 @@ ShellRoot {
                                         id: kind
                                         anchors { right: parent.right; rightMargin: Tide.inset; verticalCenter: parent.verticalCenter }
                                         text: row.modelData.type === "app" ? (row.isSel ? "Open" : "Application")
-                                                                           : (row.isSel ? "Run" : "Command")
+                                            : row.modelData.type === "clip" ? (row.isSel ? "Copy" : (row.modelData.info || ""))
+                                            : (row.isSel ? "Run" : "Command")
                                         color: root.faint
                                         font { family: root.font; pixelSize: 11 }
                                     }
@@ -456,6 +558,40 @@ ShellRoot {
                             }
                         }
                     }
+                }
+            }
+            // -- clipboard preview: the selected item's full text, or the image
+            Rectangle {
+                visible: root.mode === "clip"
+                x: listWrap.width; y: listWrap.y
+                width: 1; height: listWrap.height
+                color: root.edge
+            }
+            Item {
+                id: preview
+                visible: root.mode === "clip"
+                x: listWrap.width + 1; y: listWrap.y
+                width: root.previewWidth; height: listWrap.height
+                clip: true
+
+                Image {
+                    visible: root.current && root.current.image === true
+                    anchors { fill: parent; margins: Tide.pad + Tide.inset }
+                    source: visible ? root.previewImage : ""
+                    fillMode: Image.PreserveAspectFit
+                    asynchronous: true
+                    smooth: true; mipmap: true
+                }
+                Text {
+                    visible: root.current && root.current.image === false
+                    anchors { fill: parent; margins: Tide.pad + Tide.inset }
+                    text: root.previewText
+                    color: root.soft
+                    wrapMode: Text.Wrap          // words; very long words still break
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    font { family: Tide.mono; pixelSize: 12 }
+                    lineHeight: 1.15
                 }
             }
             Rectangle { y: listWrap.y + listWrap.height; width: parent.width; height: 1; color: root.edge }
@@ -487,10 +623,25 @@ ShellRoot {
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.current && root.current.type === "cmd" ? "Run" : "Open"
+                        text: root.current && root.current.type === "cmd" ? "Run"
+                            : root.mode === "clip" ? "Copy" : "Open"
                         color: root.dim; font { family: root.font; pixelSize: 12 }
                     }
                     Item { width: 12; height: 1 }
+                    // Delete (clipboard mode): Ctrl+Backspace, pressed with the key labelled Alt
+                    Rectangle {
+                        visible: root.mode === "clip"
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 46; height: 18; radius: 5; color: root.keyBg
+                        Text { anchors.centerIn: parent; text: "Alt ⌫"; color: root.dim; font { family: root.font; pixelSize: 11 } }
+                    }
+                    Text {
+                        visible: root.mode === "clip"
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Delete"
+                        color: root.dim; font { family: root.font; pixelSize: 12 }
+                    }
+                    Item { visible: root.mode === "clip"; width: 12; height: 1 }
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 30; height: 18; radius: 5; color: root.keyBg

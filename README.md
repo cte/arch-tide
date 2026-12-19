@@ -10,7 +10,7 @@ The repo mirrors the home folder. Real paths such as `~/.config/hypr` are symlin
 | --- | --- |
 | `.config/tide/` | **Start here.** `tide.toml` holds the design tokens (colours, glass, fonts, cursor, motion). `apply.py` writes them into `gen/`, one file per app. `marks/` holds the white app marks used for notification icons. `boot/` holds the boot splash. |
 | `.config/hypr/` | Hyprland (Lua config), the app-switcher logic (`appswitch.lua`), hyprlock and hypridle, and the wallpaper keys |
-| `.config/quickshell/` | Quickshell panels: `appswitch` (Cmd+Tab style switcher), `launcher` (command palette with an app allowlist), `tide` (volume/brightness pop-up and power menu) |
+| `.config/quickshell/` | Quickshell panels: `appswitch` (Cmd+Tab style switcher), `launcher` (command palette with an app allowlist, and clipboard history from `cliphist`), `overview` (Mission Control: live previews of the workspace's windows), `tide` (volume/brightness pop-up and power menu) |
 | `.config/waybar/` | The top bar, a pager that always shows 5 workspaces, and the clock script |
 | `.config/swaync/` | The notification centre |
 | `.config/ghostty/` | The terminal |
@@ -70,6 +70,8 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Keys | Action |
 | --- | --- |
 | Super+Space | Command palette |
+| Super+Shift+V | Clipboard history (Enter copies, Alt+⌫ deletes) |
+| Super+Ctrl+↑, or 3-finger swipe up | Mission Control (swipe down or Esc closes) |
 | Super+Q / E | Terminal / files (Yazi) |
 | Super+C | Close window |
 | Super+F / V | Fullscreen / float |
