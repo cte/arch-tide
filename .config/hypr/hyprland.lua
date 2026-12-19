@@ -128,8 +128,10 @@ hl.config({
             inactive_border = tide.inactive_border,
         },
 
-        -- Set to true to enable resizing windows by clicking and dragging on borders and gaps
-        resize_on_border = false,
+        -- Resize by dragging a window's edge (or the gap beside it), as on macOS.
+        -- The border is only 1px, so the grab area reaches 15px out into the gaps.
+        resize_on_border        = true,
+        extend_border_grab_area = 15,
 
         -- Please see https://wiki.hypr.land/configuring/extra/tearing/ before you turn this on
         allow_tearing = false,
