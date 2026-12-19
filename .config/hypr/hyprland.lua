@@ -516,12 +516,8 @@ hl.layer_rule({
     blur         = true,
     ignore_alpha = 0.3,
 })
-hl.layer_rule({
-    name         = "blur-overview",                  -- Mission Control's frosted backdrop
-    match        = { namespace = "^overview$" },
-    blur         = true,
-    ignore_alpha = 0.5,
-})
+-- (Mission Control is not blurred here: it is opaque and blurs the wallpaper itself, once.
+-- Blurring the screen behind it every frame held it to 24-40 fps.)
 hl.layer_rule({
     name         = "blur-tide-popups",               -- volume/brightness pill and power menu
     match        = { namespace = "^tide-(osd|power)$" },

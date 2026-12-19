@@ -2,7 +2,8 @@
 // Mission Control for Hyprland (Tide theme): every window on the current workspace,
 // spread out so none overlap, each on a frosted glass card with its name in a header.
 // Each one glides out from where it sits and back again. Along the top, every workspace
-// as a miniature desktop (wallpaper and windows), on glass cards too.
+// as a miniature desktop (wallpaper and windows), on glass cards too. Switching workspace
+// pages the windows across: the old ones slide out one side as the new ones slide in.
 //
 // Open/close:  Super + the key labelled Ctrl + Up opens (or closes), + Down closes;
 //              a three-finger swipe up opens, down closes
@@ -98,15 +99,22 @@ ShellRoot {
     property int  dropWs: -1         // workspace pill under a window being dragged
     property string closing: ""      // window asked to close by a middle-click
     property int  captureToken: 0    // bumped to retake every picture
+    property bool switching: false   // windows are paging to another workspace
+    property int  wsDir: 1           // which way they page: 1 = to a higher workspace
 
     readonly property var monitor: Hyprland.focusedMonitor
     readonly property int activeWs: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 1
+    // where the monitor is, and the strip Waybar keeps for itself (the overview sits below it)
+    readonly property var monInfo: monitor ? monitor.lastIpcObject : null
+    readonly property real monX: monInfo ? (monInfo.x || 0) : 0
+    readonly property real monY: monInfo ? (monInfo.y || 0) : 0
+    readonly property real resL: monInfo && monInfo.reserved ? monInfo.reserved[0] : 0
+    readonly property real resT: monInfo && monInfo.reserved ? monInfo.reserved[1] : 0
 
     // Windows on the active workspace, from Hyprland's last client list.
     readonly property var windows: {
         const out = [];
-        const mon = monitor ? monitor.lastIpcObject : null;
-        const mx = mon ? (mon.x || 0) : 0, my = mon ? (mon.y || 0) : 0;
+        const mx = monX + resL, my = monY + resT;          // panel coordinates
         for (const t of Hyprland.toplevels.values) {
             const o = t.lastIpcObject;
             if (!o || !o.at || !o.size || !t.wayland) continue;
@@ -148,16 +156,8 @@ ShellRoot {
             if (id > last && id <= 10) last = id;
             (apps[id] = apps[id] || []).push(o.class);
         }
-        const wins = {};
-        const mon = monitor ? monitor.lastIpcObject : null;
-        const mx = mon ? (mon.x || 0) : 0, my = mon ? (mon.y || 0) : 0;
-        for (const t of Hyprland.toplevels.values) {
-            const o = t.lastIpcObject;
-            if (!o || !o.workspace || !o.at || !o.size || o.pinned || o.hidden || !o.class || !t.wayland) continue;
-            (wins[o.workspace.id] = wins[o.workspace.id] || []).push({ tl: t, x: o.at[0] - mx, y: o.at[1] - my, w: o.size[0], h: o.size[1] });
-        }
         const out = [];
-        for (let i = 1; i <= last; i++) out.push({ id: i, classes: apps[i] || [], wins: wins[i] || [] });
+        for (let i = 1; i <= last; i++) out.push({ id: i, classes: apps[i] || [] });
         return out;
     }
 
@@ -239,12 +239,21 @@ ShellRoot {
         onTriggered: { root.open = false; root.animate = false; }
     }
     function toggle() { open ? close("") : show(); }
+    // The windows page across like one sheet: the old workspace's slide out one side
+    // as the new one's slide in from the other, toward where it sits in the strip.
     function goWorkspace(id) {
         if (id === activeWs) return;
+        wsDir = id > activeWs ? 1 : -1;
+        switching = true;
+        switchDone.restart();
         Hyprland.dispatch(`hl.dsp.focus({ workspace = ${id} })`);
-        Hyprland.refreshToplevels();
         filter = "";
         selected = 0;
+    }
+    Timer {
+        id: switchDone
+        interval: root.duration + 50
+        onTriggered: root.switching = false
     }
     function move(dx, dy) {
         const n = windows.length;
@@ -287,7 +296,7 @@ ShellRoot {
     function pillAt(x, y) {
         const p = stripRow.mapFromItem(null, x, y);
         const c = stripRow.childAt(p.x, p.y);
-        return c && c.modelData ? c.modelData.id : -1;
+        return c && c.ws ? c.ws.id : -1;
     }
 
     // ---- triggers ---------------------------------------------------------------------------
@@ -329,22 +338,59 @@ ShellRoot {
             return Quickshell.screens[0];
         }
         anchors { top: true; bottom: true; left: true; right: true }
-        exclusionMode: ExclusionMode.Ignore
-        color: "transparent"
+        // Below Waybar, and opaque: Hyprland can skip drawing everything underneath, and
+        // nothing is blurred per frame. (Hyprland blurring the screen behind a see-through
+        // overview cost 24-40 ms a frame; this way frames take about 8, a full 120 Hz.)
+        exclusionMode: ExclusionMode.Normal
+        color: Tide.base
+        surfaceFormat.opaque: true
         WlrLayershell.namespace: "overview"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-        // Dimmed backdrop; a click on it closes.
-        Rectangle {
+        // Backdrop: the wallpaper, lined up with the real one, so the first frame looks just
+        // like the desktop. As the windows spread, a blurred, tinted copy fades in over it.
+        // Both are drawn once and kept. A click on it closes.
+        Item {
+            id: backdrop
             anchors.fill: parent
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Qt.rgba(4/255, 22/255, 30/255, 0.74) }
-                GradientStop { position: 0.35; color: Qt.rgba(4/255, 22/255, 30/255, 0.52) }
-                GradientStop { position: 1.0; color: Qt.rgba(4/255, 22/255, 30/255, 0.7) }
+            Image {
+                x: -root.resL; y: -root.resT
+                width: panel.width + root.resL; height: panel.height + root.resT
+                source: root.wallpaper
+                sourceSize { width: width * 2; height: height * 2 }
+                fillMode: Image.PreserveAspectCrop
+                cache: true
             }
-            opacity: root.spread ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
+            Item {
+                anchors.fill: parent
+                opacity: root.spread ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
+                layer.enabled: true
+                Image {
+                    id: wallSmall
+                    x: -root.resL; y: -root.resT
+                    width: panel.width + root.resL; height: panel.height + root.resT
+                    source: root.wallpaper
+                    sourceSize.width: 720
+                    fillMode: Image.PreserveAspectCrop
+                    visible: false
+                }
+                MultiEffect {
+                    anchors.fill: wallSmall
+                    source: wallSmall
+                    blurEnabled: true; blur: 1.0; blurMax: 48
+                    saturation: 0.1
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    gradient: Gradient {
+                        GradientStop { position: 0.0; color: Qt.rgba(4/255, 22/255, 30/255, 0.62) }
+                        GradientStop { position: 0.35; color: Qt.rgba(4/255, 22/255, 30/255, 0.4) }
+                        GradientStop { position: 1.0; color: Qt.rgba(4/255, 22/255, 30/255, 0.58) }
+                    }
+                }
+            }
             MouseArea { anchors.fill: parent; onClicked: root.close("") }
         }
 
@@ -380,25 +426,27 @@ ShellRoot {
         Row {
             id: stripRow
             anchors.horizontalCenter: parent.horizontalCenter
-            y: root.spread ? 34 : -root.stripHeight
+            y: root.spread ? 24 : -root.stripHeight
             opacity: root.spread ? 1 : 0
             Behavior on y { NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
             Behavior on opacity { NumberAnimation { duration: root.duration } }
             spacing: 26
             Repeater {
-                model: root.strip
+                model: root.strip.length              // a count, so the cards (and their pictures) stay put
                 delegate: Item {
                     id: pill
-                    required property var modelData
-                    readonly property bool current: modelData.id === root.activeWs
-                    readonly property bool dropHere: root.dropWs === modelData.id && !current
-                    readonly property real s: root.miniW / panel.width
+                    required property int index
+                    readonly property var ws: root.strip[index] || { id: index + 1, classes: [] }
+                    readonly property bool current: ws.id === root.activeWs
+                    readonly property bool dropHere: root.dropWs === ws.id && !current
+                    readonly property real s: root.miniW / (panel.width + root.resL)
                     width: root.miniW; height: root.miniH + 30
                     Rectangle {
                         anchors { fill: parent; margins: -8; bottomMargin: -4 }
                         radius: 18
                         scale: mini.scale
                         color: pill.current || pill.dropHere ? Qt.rgba(20/255, 64/255, 80/255, 0.78) : Qt.rgba(10/255, 36/255, 46/255, 0.72)
+                        Behavior on color { ColorAnimation { duration: root.duration } }
                         border.width: 1
                         border.color: pill.current || pill.dropHere ? Tide.accentLine : Qt.rgba(111/255, 211/255, 238/255, 0.16)
                         Rectangle {
@@ -419,6 +467,7 @@ ShellRoot {
                             radius: parent.radius; blur: 28; spread: 1
                             color: Qt.rgba(111/255, 211/255, 238/255, 0.4)
                             opacity: pill.current || pill.dropHere ? 1 : 0
+                            Behavior on opacity { NumberAnimation { duration: root.duration } }
                         }
                     }
                     Item {
@@ -443,13 +492,19 @@ ShellRoot {
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
                             }
-                            Repeater {
-                                model: pill.modelData.wins
+                            Repeater {                 // every window, shown on its own workspace's card
+                                model: Hyprland.toplevels
                                 delegate: ScreencopyView {
                                     required property var modelData
-                                    x: modelData.x * pill.s; y: modelData.y * pill.s
-                                    width: modelData.w * pill.s; height: modelData.h * pill.s
-                                    captureSource: root.open ? modelData.tl.wayland : null
+                                    readonly property var o: modelData.lastIpcObject
+                                    readonly property bool here: !!(o && o.workspace && o.workspace.id === pill.ws.id && o.at && o.size
+                                                                    && !o.pinned && !o.hidden && o.class)
+                                    visible: here
+                                    x: here ? (o.at[0] - root.monX) * pill.s : 0
+                                    y: here ? (o.at[1] - root.monY) * pill.s : 0
+                                    width: here ? o.size[0] * pill.s : 1
+                                    height: here ? o.size[1] * pill.s : 1
+                                    captureSource: root.open && here ? modelData.wayland : null
                                     live: false
                                 }
                             }
@@ -457,6 +512,7 @@ ShellRoot {
                                 anchors.fill: parent
                                 color: Tide.base
                                 opacity: pill.current ? 0 : 0.28
+                                Behavior on opacity { NumberAnimation { duration: root.duration } }
                             }
                         }
                         Rectangle {
@@ -477,7 +533,7 @@ ShellRoot {
                             id: pillMouse
                             anchors.fill: parent
                             hoverEnabled: true
-                            onClicked: root.goWorkspace(pill.modelData.id)
+                            onClicked: root.goWorkspace(pill.ws.id)
                         }
                     }
                     Row {
@@ -485,12 +541,12 @@ ShellRoot {
                         spacing: 6
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: pill.modelData.id
+                            text: pill.ws.id
                             color: pill.current ? Tide.accent : Tide.dim
                             font { family: Tide.font; pixelSize: Tide.sizeSmall; weight: Font.DemiBold }
                         }
                         Repeater {
-                            model: [...new Set(pill.modelData.classes)].slice(0, 4)
+                            model: [...new Set(pill.ws.classes)].slice(0, 4)
                             delegate: Image {
                                 required property var modelData
                                 anchors.verticalCenter: parent.verticalCenter
@@ -538,19 +594,38 @@ ShellRoot {
                 property real pressX: 0
                 property real pressY: 0
 
-                visible: slot >= 0
+                // paging to another workspace (see goWorkspace)
+                property bool ghost: false                    // gone from this workspace, sliding away
+                property bool placeNow: false                 // jump, don't glide
+                property real slideX: 0
+                property int  lastSlot: -1
+                // where it sits; kept when it leaves, so it can slide away from there
+                readonly property real hx: win ? (atHome || !rect ? win.x : rect.x) : keptX
+                readonly property real hy: win ? (atHome || !rect ? win.y : rect.y + root.labelSpace) : keptY
+                readonly property real hw: win ? (atHome || !rect ? win.w : rect.w) : keptW
+                readonly property real hh: win ? (atHome || !rect ? win.h : rect.h) : keptH
+                property real keptX: 0
+                property real keptY: 0
+                property real keptW: 1
+                property real keptH: 1
+                onHxChanged: if (win) keptX = hx
+                onHyChanged: if (win) keptY = hy
+                onHwChanged: if (win) keptW = hw
+                onHhChanged: if (win) keptH = hh
+
+                visible: slot >= 0 || ghost
                 scale: isSel && root.spread ? 1.025 : 1
                 Behavior on scale { NumberAnimation { duration: Tide.normal; easing.type: Easing.OutCubic } }
                 z: dragging || leaving ? 10 : 0
-                x: (win ? (atHome || !rect ? win.x : rect.x) : 0) + dragX
-                y: (win ? (atHome || !rect ? win.y : rect.y + root.labelSpace) : 0) + dragY
-                width: win ? (atHome || !rect ? win.w : rect.w) : 1
-                height: win ? (atHome || !rect ? win.h : rect.h) : 1
+                x: hx + dragX + slideX
+                y: hy + dragY
+                width: hw
+                height: hh
                 opacity: leaving ? 0 : root.closing === address ? 0.35 : !matched ? 0.22 : dragging && root.dropWs > 0 ? 0.6 : 1
-                Behavior on x       { enabled: root.animate && !thumb.dragging; NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
-                Behavior on y       { enabled: root.animate && !thumb.dragging; NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
-                Behavior on width   { enabled: root.animate; NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
-                Behavior on height  { enabled: root.animate; NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
+                Behavior on x       { enabled: root.animate && !thumb.dragging && !thumb.placeNow; NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
+                Behavior on y       { enabled: root.animate && !thumb.dragging && !thumb.placeNow; NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
+                Behavior on width   { enabled: root.animate && !thumb.placeNow; NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
+                Behavior on height  { enabled: root.animate && !thumb.placeNow; NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
                 Behavior on opacity { NumberAnimation { duration: Tide.normal } }
 
                 // shrink around the point that was grabbed, so the strip stays in view
@@ -562,7 +637,31 @@ ShellRoot {
                     Behavior on xScale { NumberAnimation { duration: Tide.normal; easing.type: Easing.OutCubic } }
                 }
 
-                onSlotChanged: if (slot < 0) { dragging = false; leaving = false; dragX = 0; dragY = 0; }
+                onSlotChanged: {
+                    const was = lastSlot;
+                    lastSlot = slot;
+                    if (slot < 0) {
+                        dragging = false; dragX = 0; dragY = 0;
+                        if (was >= 0 && root.spread && root.switching && !leaving) {
+                            ghost = true;                     // slide out, away from where we're going
+                            slideX = -root.wsDir * panel.width;
+                            ghostDone.restart();
+                        }
+                        leaving = false;
+                    } else if (was < 0 && root.spread && root.switching) {
+                        placeNow = true;                      // start one page over...
+                        ghost = false;
+                        slideX = root.wsDir * panel.width;
+                        Qt.callLater(() => { thumb.placeNow = false; thumb.slideX = 0; });   // ...and slide in
+                    } else if (was < 0) {
+                        slideX = 0;
+                    }
+                }
+                Timer {
+                    id: ghostDone
+                    interval: root.duration
+                    onTriggered: { thumb.placeNow = true; thumb.ghost = false; thumb.slideX = 0; Qt.callLater(() => thumb.placeNow = false); }
+                }
 
                 Rectangle {                       // the card
                     id: card
@@ -601,7 +700,7 @@ ShellRoot {
                         Image {
                             anchors.verticalCenter: parent.verticalCenter
                             width: 15; height: 15
-                            source: thumb.win ? root.markFor(thumb.win.cls) : ""
+                            source: root.markFor(thumb.modelData.lastIpcObject ? thumb.modelData.lastIpcObject.class : "")
                             sourceSize { width: 45; height: 45 }
                             fillMode: Image.PreserveAspectFit
                             visible: source != ""
@@ -620,7 +719,7 @@ ShellRoot {
                 ScreencopyView {
                     id: shot
                     anchors.fill: parent
-                    captureSource: root.open && thumb.slot >= 0 ? thumb.modelData.wayland : null
+                    captureSource: root.open && (thumb.slot >= 0 || thumb.ghost) ? thumb.modelData.wayland : null
                     live: false
                     layer.enabled: true
                     layer.effect: MultiEffect {
