@@ -349,6 +349,7 @@ hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + SPACE", menu)
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.event("launcher\tclipboard"))  -- palette on the clipboard history
 hl.bind(mainMod .. " + ALT + up", hl.dsp.event("overview\ttoggle"))      -- Mission Control (ALT = key labelled Ctrl)
+hl.bind(mainMod .. " + ALT + down", hl.dsp.event("overview\tclose"))     -- ...and back out of it
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + T", hl.dsp.layout("togglesplit"))    -- dwindle only (was SUPER+J)
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen())
