@@ -99,6 +99,7 @@ ShellRoot {
     property int  dropWs: -1         // workspace pill under a window being dragged
     property string closing: ""      // window asked to close by a middle-click
     property int  captureToken: 0    // bumped to retake every picture
+    property bool revealed: false    // raised above everything (open, and its pictures are in)
     property int  shownWs: 0         // the workspace the grid showed last; while activeWs differs,
                                      // the windows are paging over (however the switch came about)
 
@@ -123,7 +124,7 @@ ShellRoot {
     readonly property real monScale: monInfo ? (monInfo.scale || 1) : 1
     readonly property real resR: monInfo && monInfo.reserved ? monInfo.reserved[2] : 0
     readonly property real resB: monInfo && monInfo.reserved ? monInfo.reserved[3] : 0
-    // the overview's area: the monitor below Waybar (the window itself is 1x1 while closed)
+    // the overview's area: the monitor below Waybar
     readonly property real monW: monPxW / monScale
     readonly property real monH: monPxH / monScale
     readonly property real areaW: monW - resL - resR
@@ -228,12 +229,33 @@ ShellRoot {
         animate = false;
         spread = false;
         selected = 0;
-        open = true;
-        startSpread.restart();
+        open = true;                          // pictures start, still out of sight
+        revealWait.start();
+    }
+    // Raise it once every window's picture is in (or after 150 ms, whatever is missing): its
+    // first frame on top is then exactly the desktop, and the glide starts a frame later.
+    property int revealTicks: 0
+    Timer {
+        id: revealWait
+        interval: 8
+        repeat: true
+        onRunningChanged: if (running) root.revealTicks = 0
+        onTriggered: {
+            let ready = true;
+            for (let i = 0; i < thumbs.count; i++) {
+                const t = thumbs.itemAt(i);
+                if (t && t.slot >= 0 && !t.pictured) ready = false;
+            }
+            if (ready || ++root.revealTicks > 18) {
+                stop();
+                root.revealed = true;
+                startSpread.restart();
+            }
+        }
     }
     Timer {                                   // after the first frame at the real positions
         id: startSpread
-        interval: 40
+        interval: 16
         onTriggered: {
             const wins = root.windows;
             let pick = 0;
@@ -245,7 +267,7 @@ ShellRoot {
         }
     }
     function close(address) {
-        if (!open || !spread) { if (open) finish.restart(); return; }
+        if (!open || !spread) { if (open) { revealWait.stop(); startSpread.stop(); finish.restart(); } return; }
         if (address) Hyprland.dispatch(`hl.dsp.focus({ window = "address:${address}" })`);
         spread = false;
         dropWs = -1;
@@ -255,7 +277,7 @@ ShellRoot {
         id: finish
         interval: root.duration
         onTriggered: {
-            root.open = false; root.animate = false;
+            root.revealed = false; root.open = false; root.animate = false;
             wallQuery.running = true;         // a new wallpaper loads now, while hidden, not as it opens
         }
     }
@@ -342,9 +364,10 @@ ShellRoot {
     }
 
     // ---- window ---------------------------------------------------------------------------------
-    // Never unmapped: closed, it is one pixel, out of the way under Waybar, taking no input.
-    // Opening just makes it full size. (Made afresh each time, it took 100-300 ms to appear:
-    // a new surface made Qt reload every picture of the wallpaper, and Hyprland fade it in.)
+    // Never unmapped, never resized: closed, it waits full size on the background layer, under
+    // the wallpaper (hyprland.lua orders it below), taking no input. Opening just raises it.
+    // (Made afresh on each open, a new surface made Qt decode the wallpaper again, 100-300 ms;
+    // grown from a pixel, Hyprland showed it black until Qt drew at the new size.)
     Region { id: noInput }
     PanelWindow {
         id: panel
@@ -354,19 +377,17 @@ ShellRoot {
             for (const s of Quickshell.screens) if (m && s.name === m.name) return s;
             return Quickshell.screens[0];
         }
-        anchors { top: true; left: true; bottom: root.open; right: root.open }
-        implicitWidth: 1
-        implicitHeight: 1
-        mask: root.open ? null : noInput
+        anchors { top: true; bottom: true; left: true; right: true }
+        mask: root.revealed ? null : noInput
         // Below Waybar, and opaque: Hyprland can skip drawing everything underneath, and
         // nothing is blurred per frame. (Hyprland blurring the screen behind a see-through
         // overview cost 24-40 ms a frame; this way frames take about 8, a full 120 Hz.)
-        exclusionMode: root.open ? ExclusionMode.Normal : ExclusionMode.Ignore
+        exclusionMode: ExclusionMode.Normal
         color: Tide.base
         surfaceFormat.opaque: true
         WlrLayershell.namespace: "overview"
-        WlrLayershell.layer: root.open ? WlrLayer.Overlay : WlrLayer.Bottom
-        WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        WlrLayershell.layer: root.revealed ? WlrLayer.Overlay : WlrLayer.Background
+        WlrLayershell.keyboardFocus: root.revealed ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
         // Backdrop: the wallpaper, lined up with the real one, so the first frame looks just
         // like the desktop. As the windows spread, a blurred, tinted copy fades in over it.
@@ -595,9 +616,11 @@ ShellRoot {
         // -- windows. One delegate per Hyprland window (shown only for the active workspace),
         // so a thumbnail keeps its picture and glides when the grid changes around it.
         Repeater {
+            id: thumbs
             model: Hyprland.toplevels
             delegate: Item {
                 id: thumb
+                readonly property bool pictured: shot.hasContent
                 required property var modelData                 // HyprlandToplevel
                 readonly property string address: modelData.lastIpcObject ? (modelData.lastIpcObject.address || "") : ""
                 readonly property int slot: root.addresses.indexOf(address)

@@ -516,8 +516,17 @@ hl.layer_rule({
     blur         = true,
     ignore_alpha = 0.3,
 })
--- (Mission Control is not blurred here: it is opaque and blurs the wallpaper itself, once.
--- Blurring the screen behind it every frame held it to 24-40 fps.)
+-- Mission Control is never unmapped: closed, it waits on the background layer, and order = 1
+-- keeps it under the wallpaper there (a higher order is further back); opening raises it to
+-- the overlay layer. It does all its own animation, so Hyprland adds none.
+-- Not blurred here either: it is opaque and blurs the wallpaper itself, once. (Blurring the
+-- screen behind it every frame held it to 24-40 fps.)
+hl.layer_rule({
+    name         = "overview",
+    match        = { namespace = "^overview$" },
+    no_anim      = true,
+    order        = 1,
+})
 hl.layer_rule({
     name         = "blur-tide-popups",               -- volume/brightness pill and power menu
     match        = { namespace = "^tide-(osd|power)$" },
