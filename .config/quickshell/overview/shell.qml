@@ -99,12 +99,19 @@ ShellRoot {
     property int  dropWs: -1         // workspace pill under a window being dragged
     property string closing: ""      // window asked to close by a middle-click
     property int  captureToken: 0    // bumped to retake every picture
-    property bool switching: false   // windows are paging to another workspace
-    property int  wsDir: 1           // which way they page: 1 = to a higher workspace
+    property int  shownWs: 0         // the workspace the grid showed last; while activeWs differs,
+                                     // the windows are paging over (however the switch came about)
 
     readonly property var monitor: Hyprland.focusedMonitor
     readonly property int activeWs: monitor && monitor.activeWorkspace ? monitor.activeWorkspace.id : 1
     // where the monitor is, and the strip Waybar keeps for itself (the overview sits below it)
+    // Hyprland switched workspace (Mission Control's own strip and keys, Super+Ctrl+arrows,
+    // anything): once the thumbnails have seen it and started paging, it is the shown one.
+    onActiveWsChanged: Qt.callLater(() => root.shownWs = root.activeWs)
+    // Functions, not bindings: the thumbnails ask while the switch is still being announced,
+    // before a binding on activeWs would have caught up.
+    function paging() { return spread && activeWs !== shownWs; }
+    function pageDir() { return activeWs > shownWs ? 1 : -1; }    // 1: to a higher workspace, pages left
     readonly property var monInfo: monitor ? monitor.lastIpcObject : null
     readonly property real monX: monInfo ? (monInfo.x || 0) : 0
     readonly property real monY: monInfo ? (monInfo.y || 0) : 0
@@ -204,6 +211,7 @@ ShellRoot {
         Hyprland.refreshMonitors();
         markList.running = true;
         wallQuery.running = true;
+        shownWs = activeWs;
         filter = "";
         dropWs = -1;
         closing = "";
@@ -243,17 +251,9 @@ ShellRoot {
     // as the new one's slide in from the other, toward where it sits in the strip.
     function goWorkspace(id) {
         if (id === activeWs) return;
-        wsDir = id > activeWs ? 1 : -1;
-        switching = true;
-        switchDone.restart();
         Hyprland.dispatch(`hl.dsp.focus({ workspace = ${id} })`);
         filter = "";
         selected = 0;
-    }
-    Timer {
-        id: switchDone
-        interval: root.duration + 50
-        onTriggered: root.switching = false
     }
     function move(dx, dy) {
         const n = windows.length;
@@ -642,16 +642,16 @@ ShellRoot {
                     lastSlot = slot;
                     if (slot < 0) {
                         dragging = false; dragX = 0; dragY = 0;
-                        if (was >= 0 && root.spread && root.switching && !leaving) {
+                        if (was >= 0 && root.paging() && !leaving) {
                             ghost = true;                     // slide out, away from where we're going
-                            slideX = -root.wsDir * panel.width;
+                            slideX = -root.pageDir() * panel.width;
                             ghostDone.restart();
                         }
                         leaving = false;
-                    } else if (was < 0 && root.spread && root.switching) {
+                    } else if (was < 0 && root.paging()) {
                         placeNow = true;                      // start one page over...
                         ghost = false;
-                        slideX = root.wsDir * panel.width;
+                        slideX = root.pageDir() * panel.width;
                         Qt.callLater(() => { thumb.placeNow = false; thumb.slideX = 0; });   // ...and slide in
                     } else if (was < 0) {
                         slideX = 0;
