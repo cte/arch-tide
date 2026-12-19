@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Yazi
+GenericName=File Manager
+Comment=Browse files in the terminal
+Exec=ghostty --title=Yazi -e yazi %u
+Icon=yazi
+Terminal=false
+Type=Application
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;

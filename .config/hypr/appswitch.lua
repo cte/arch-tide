@@ -1,0 +1,223 @@
+-- Mac-style Cmd+Tab app switcher for Hyprland.
+--
+-- With kb_options = "ctrl:swap_lalt_lctl", the key next to Space (physical Alt,
+-- where Cmd sits on a Mac) sends Ctrl, so the switcher lives on CTRL + Tab:
+--
+--   hold Cmd-key, tap Tab     step through apps, most recently used first
+--   ... + Shift+Tab or `      step backwards
+--   ... + arrow keys          move the selection
+--   ... + Escape              cancel, stay where you were
+--   release the Cmd-key       switch to the selected app
+--
+-- A quick Cmd+Tab tap jumps straight back to the previous app.
+-- The app icons show in a Quickshell panel (~/.config/quickshell/appswitch).
+--
+-- Physical Ctrl + Tab now sends Alt + Tab; it is handed to the app as Ctrl + Tab,
+-- so browser / terminal tab switching stays where it is on a Mac.
+
+local M = {}
+
+local POLL_MS   = 25    -- how often to check whether the Cmd-key is still held
+local MAX_TICKS = 400   -- safety net: give up after ~10 s no matter what
+
+local state = nil       -- { apps, index, ticks, note } while the switcher is open
+local timer = nil
+
+-- "com.mitchellh.ghostty" -> "Ghostty", "google-chrome" -> "Google Chrome",
+-- "chat.supersonic.app" -> "Supersonic" (generic last parts like "app" are skipped).
+-- Only a fallback: the panel prefers the app's own name from its desktop entry.
+local GENERIC = { app = true, desktop = true, client = true, bin = true }
+local function pretty(class)
+    local parts = {}
+    for p in class:gmatch("[^%.]+") do parts[#parts + 1] = p end
+    local name = parts[#parts] or class
+    for i = #parts, 1, -1 do
+        if not GENERIC[parts[i]:lower()] then name = parts[i]; break end
+    end
+    name = name:gsub("[-_]", " ")
+    return (name:gsub("(%a)(%w*)", function(a, b) return a:upper() .. b end))
+end
+
+-- One entry per app (window class), represented by its most recently used window.
+function M.apps()
+    local wins = {}
+    for _, w in ipairs(hl.get_windows({ mapped = true })) do
+        -- Pinned windows are on every workspace, so there's nothing to switch to; this also
+        -- skips overlays like Wispr Flow's status pill, which can't take focus anyway.
+        if not w.hidden and not w.pinned and w.class ~= "" then wins[#wins + 1] = w end
+    end
+    local function rank(w)
+        local id = w.focus_history_id
+        return (id == nil or id < 0) and math.huge or id
+    end
+    table.sort(wins, function(a, b) return rank(a) < rank(b) end)
+
+    local apps, seen = {}, {}
+    for _, w in ipairs(wins) do
+        if not seen[w.class] then
+            seen[w.class] = true
+            apps[#apps + 1] = { name = pretty(w.class), window = w }
+        end
+    end
+    return apps
+end
+
+-- The panel is drawn by Quickshell (~/.config/quickshell/appswitch/shell.qml). It listens on
+-- Hyprland's event socket for "custom>>appswitch\t..." lines sent through hl.dsp.event:
+--   appswitch \t show \t <selected index, 1-based> \t <current workspace>
+--             \t <class> \t <name> \t <title> \t <workspace> \t <class> ...   (apps grouped by workspace)
+--   appswitch \t hide
+-- Set M.notify = true to get the old text pop-up instead (e.g. if Quickshell isn't running).
+M.notify = false
+
+local function emit(...)
+    hl.dispatch(hl.dsp.event(table.concat({ "appswitch", ... }, "\t")))
+end
+
+local function render()
+    if M.notify then
+        local parts = {}
+        for i, app in ipairs(state.apps) do
+            parts[#parts + 1] = (i == state.index) and ("[ " .. app.name .. " ]") or app.name
+        end
+        local text = table.concat(parts, "    ")
+        if state.note and state.note:is_alive() then
+            state.note:set_text(text)
+        else
+            state.note = hl.notification.create({ text = text, timeout = 10000 })
+        end
+        return
+    end
+    local fields = { "show", tostring(state.index), state.current }
+    for _, app in ipairs(state.apps) do
+        fields[#fields + 1] = app.window.class
+        fields[#fields + 1] = app.name
+        fields[#fields + 1] = ((app.window.title or ""):gsub("[\t\r\n]", " "))
+        fields[#fields + 1] = app.wslabel
+    end
+    emit(table.unpack(fields))
+end
+
+local function step(by)
+    if not state then return end
+    local n = #state.apps
+    state.index = ((state.index - 1 + by) % n) + 1
+    render()
+end
+
+local function close()
+    if timer then timer:set_enabled(false) end
+    if state and state.note and state.note:is_alive() then state.note:dismiss() end
+    if state and not M.notify then emit("hide") end
+    state = nil
+    hl.dispatch(hl.dsp.submap("reset"))
+end
+
+local function commit()
+    local app = state and state.apps[state.index]
+    close()
+    if app then
+        pcall(function() hl.dispatch(hl.dsp.focus({ window = app.window })) end)
+    end
+end
+
+-- Mouse, from the Quickshell panel (rows are 1-based): hovering a row selects it,
+-- clicking switches to it. Ignored once the switcher has closed.
+function M.select(i)
+    if state and state.apps[i] and state.index ~= i then state.index = i; render() end
+end
+
+function M.pick(i)
+    if state and state.apps[i] then state.index = i; commit() end
+end
+
+-- True while the Cmd-position key is down. Checking both names covers either
+-- way Hyprland resolves them around the Ctrl/Alt swap.
+function M.held()
+    return hl.is_key_down("Control_L") or hl.is_key_down("Alt_L") or hl.is_key_down("Control_R")
+end
+
+local function tick()
+    if not state then return end
+    state.ticks = state.ticks + 1
+    if not M.held() or state.ticks > MAX_TICKS then commit() end
+end
+
+-- Workspace sort key and label: regular workspaces by number, special ones last as "·".
+local function wsinfo(win)
+    local ws = win.workspace
+    local id = ws and ws.id or 0
+    if id < 0 then return 1000 - id, "·" end
+    return id, tostring(id)
+end
+
+function M.start(by)
+    if state then return step(by) end
+    local mru = M.apps()                        -- most recently used first
+    if #mru < 2 then return end
+
+    -- The panel lists apps grouped by workspace (most recent first within one) ...
+    local apps = {}
+    for i, app in ipairs(mru) do
+        app.rank = i
+        app.wskey, app.wslabel = wsinfo(app.window)
+        apps[i] = app
+    end
+    table.sort(apps, function(a, b)
+        if a.wskey ~= b.wskey then return a.wskey < b.wskey end
+        return a.rank < b.rank
+    end)
+    -- ... but the first press still lands on the app you used before this one
+    -- (Shift: the least recent), so a quick Cmd+Tab jumps straight back.
+    local target = (by >= 0) and mru[2] or mru[#mru]
+    local index = 1
+    for i, app in ipairs(apps) do if app == target then index = i end end
+    local _, current = wsinfo(mru[1].window)
+
+    state = { apps = apps, index = index, ticks = 0, current = current }
+    -- Created on first use, not at config load: `Hyprland --verify-config` crashes on hl.timer.
+    timer = timer or hl.timer(tick, { timeout = POLL_MS, type = "repeat" })
+    timer:set_enabled(true)          -- the timer always ends the switcher, so start it first
+    hl.dispatch(hl.dsp.submap("appswitch"))
+    render()
+end
+
+function M.setup()
+    hl.bind("CTRL + Tab",         function() M.start(1) end,  { desc = "App switcher: next app" })
+    hl.bind("CTRL + SHIFT + Tab", function() M.start(-1) end, { desc = "App switcher: previous app" })
+
+    -- Blur behind the Quickshell panel (its layer namespace is "appswitch").
+    hl.layer_rule({
+        name         = "appswitch-blur",
+        match        = { namespace = "^appswitch$" },
+        blur         = true,
+        ignore_alpha = 0.05,
+    })
+
+    hl.define_submap("appswitch", function()
+        hl.bind("CTRL + Tab",         function() step(1) end,  { repeating = true })
+        hl.bind("CTRL + SHIFT + Tab", function() step(-1) end, { repeating = true })
+        hl.bind("CTRL + grave",       function() step(-1) end, { repeating = true })
+
+        -- Arrow keys move the selection, with or without the Cmd-key still held.
+        for _, mods in ipairs({ "CTRL + ", "" }) do
+            hl.bind(mods .. "left",   function() step(-1) end, { repeating = true })
+            hl.bind(mods .. "right",  function() step(1) end,  { repeating = true })
+            hl.bind(mods .. "up",     function() step(-1) end, { repeating = true })
+            hl.bind(mods .. "down",   function() step(1) end,  { repeating = true })
+            hl.bind(mods .. "Return", commit)
+        end
+
+
+        hl.bind("CTRL + Escape",      close)
+        hl.bind("Escape",             close)
+    end)
+
+    -- Physical Ctrl + Tab arrives as Alt + Tab after the swap: pass it on as Ctrl + Tab.
+    hl.bind("ALT + Tab",         hl.dsp.send_shortcut({ mods = "CTRL",       key = "Tab" }))
+    hl.bind("ALT + SHIFT + Tab", hl.dsp.send_shortcut({ mods = "CTRL SHIFT", key = "Tab" }))
+end
+
+M.cancel = close   -- for testing from `hyprctl repl`
+
+return M

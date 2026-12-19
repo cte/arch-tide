@@ -1,0 +1,201 @@
+// Generated layout; edit freely. Icons are Nerd Font (Material Design) glyphs.
+{
+    "layer": "top",
+    "position": "top",
+    "height": 40,
+    "margin-top": 0,
+    "margin-left": 0,
+    "margin-right": 0,
+    "spacing": 2,
+    "modules-left": [
+        "hyprland/workspaces"
+    ],
+    "modules-center": [
+        "custom/clock"
+    ],
+    "modules-right": [
+        "group/apps",
+        "group/system",
+        "battery",
+        "custom/power"
+    ],
+    "hyprland/workspaces": {
+        "on-click": "activate",
+        "sort-by-number": true,
+        "format": "{name}",
+        // Always show 1-5, so an empty workspace keeps its place instead of vanishing
+        // (Hyprland deletes empty workspaces you're not on). 6-10 appear when used.
+        "persistent-workspaces": { "*": 5 }
+    },
+    // Clock text and calendar come from a script: Waybar's own clock can't drop the
+    // leading zero ("01:51"). Hover: calendar; scroll: change its month.
+    "custom/clock": {
+        "exec": "~/.config/waybar/scripts/clock.py",
+        "return-type": "json",
+        "restart-interval": 5,
+        "on-scroll-up": "pkill -RTMIN+1 -f waybar/scripts/clock.py",
+        "on-scroll-down": "pkill -RTMIN+2 -f waybar/scripts/clock.py"
+    },
+    "idle_inhibitor": {
+        "format": "{icon}",
+        "format-icons": {
+            "activated": "󰅶",
+            "deactivated": "󰛊"
+        },
+        "tooltip-format-activated": "Caffeinated: idle lock/suspend paused",
+        "tooltip-format-deactivated": "Idle lock/suspend active"
+    },
+    "network": {
+        "format-wifi": "{icon}",
+        "format-ethernet": "󰈀",
+        "format-disconnected": "󰤮",
+        "format-icons": [
+            "󰤯",
+            "󰤟",
+            "󰤢",
+            "󰤥",
+            "󰤨"
+        ],
+        "tooltip-format-wifi": "{essid}  {signalStrength}%\n{ipaddr}/{cidr}",
+        "tooltip-format-ethernet": "{ifname}\n{ipaddr}/{cidr}",
+        "tooltip-format-disconnected": "Offline"
+    },
+    // Bluetooth: icon shows off / on / connected; hover lists connected devices
+    // (with battery where the device reports it); click opens Overskride
+    "bluetooth": {
+        "format": "󰂯",
+        "format-disabled": "󰂲",
+        "format-off": "󰂲",
+        "format-connected": "󰂱",
+        "format-no-controller": "",
+        "tooltip-format": "Bluetooth on\n{controller_alias}  ·  no devices connected",
+        "tooltip-format-off": "Bluetooth off",
+        "tooltip-format-connected": "Bluetooth  ·  {num_connections} connected\n{device_enumerate}",
+        "tooltip-format-enumerate-connected": "{device_alias}",
+        "tooltip-format-enumerate-connected-battery": "{device_alias}  {device_battery_percentage}%",
+        "on-click": "overskride"
+    },
+    "power-profiles-daemon": {
+        "format": "{icon}",
+        "format-icons": {
+            "default": "󰾅",
+            "performance": "󰓅",
+            "balanced": "󰾅",
+            "power-saver": "󰾆"
+        },
+        "tooltip-format": "Power profile: {profile} (click to cycle)"
+    },
+    "battery": {
+        "states": {
+            "warning": 25,
+            "critical": 10
+        },
+        // Icon only (11 fill levels); the number appears at 25% and below,
+        // amber then red (see style.css). Hover for the exact figure.
+        "format": "{icon}",
+        "format-warning": "{icon} {capacity}%",
+        "format-critical": "{icon} {capacity}%",
+        "format-charging": "󰂄",
+        "format-plugged": "󰚥",
+        "format-icons": [
+            "󰂎",
+            "󰁺",
+            "󰁻",
+            "󰁼",
+            "󰁽",
+            "󰁾",
+            "󰁿",
+            "󰂀",
+            "󰂁",
+            "󰂂",
+            "󰁹"
+        ],
+        "tooltip-format": "{capacity}%  ·  {timeTo}  ·  {power:.1f} W"
+    },
+    // Two hover drawers, each behind its own icon; contents slide out to the left.
+    // Apps (grid): the tray. System (toggles): caffeine, volume, brightness, Wi-Fi, power profile.
+    "group/apps": {
+        "orientation": "horizontal",
+        "drawer": {
+            "transition-duration": 200,
+            "transition-left-to-right": false,
+            "children-class": "drawer-child"
+        },
+        "modules": [
+            "custom/apps",
+            "tray",
+            "custom/sep#apps"
+        ]
+    },
+    // Hairline between a drawer's contents and its trigger icon
+    "custom/sep#apps": {
+        "format": " ",
+        "tooltip": false
+    },
+    "custom/sep#system": {
+        "format": " ",
+        "tooltip": false
+    },
+    "custom/apps": {
+        "format": "󰕰",
+        "tooltip": false
+    },
+    "group/system": {
+        "orientation": "horizontal",
+        "drawer": {
+            "transition-duration": 200,
+            "transition-left-to-right": false,
+            "children-class": "drawer-child"
+        },
+        "modules": [
+            "custom/system",
+            "idle_inhibitor",
+            "pulseaudio",
+            "backlight",
+            "network",
+            "bluetooth",
+            "power-profiles-daemon",
+            "custom/sep#system"
+        ]
+    },
+    "custom/system": {
+        "format": "󱕂",
+        "tooltip": false
+    },
+    // Volume and brightness: the icon alone shows the level (low/mid/high);
+    // hover for the exact number
+    "pulseaudio": {
+        "format": "{icon}",
+        "format-muted": "󰝟",
+        "format-icons": {
+            "headphone": "󰋋",
+            "default": [
+                "󰕿",
+                "󰖀",
+                "󰕾"
+            ]
+        },
+        "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+        "scroll-step": 5,
+        "tooltip-format": "Volume {volume}%\n{desc}"
+    },
+    "backlight": {
+        "device": "amdgpu_bl1",
+        "format": "{icon}",
+        "format-icons": [
+            "󰃞",
+            "󰃟",
+            "󰖨"
+        ],
+        "tooltip-format": "Brightness {percent}%"
+    },
+    "tray": {
+        "icon-size": 14,
+        "spacing": 12
+    },
+    "custom/power": {
+        "format": "󰐥",
+        "tooltip-format": "Power menu",
+        "on-click": "~/.config/waybar/scripts/power-menu.sh"
+    }
+}

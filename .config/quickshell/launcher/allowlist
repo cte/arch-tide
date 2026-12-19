@@ -1,0 +1,27 @@
+# Apps that appear in the command palette (Super+Space). One .desktop id per line; everything else is hidden.
+# To allow a hidden app, remove its leading "#". To see every id, run:
+#   ~/.config/quickshell/launcher/sync-allowlist.py --list
+# Changes apply the next time you open the menu.
+
+com.onepassword.OnePassword.desktop     # 1Password
+chatgpt.desktop                         # ChatGPT (includes Codex)
+com.anthropic.Claude.desktop            # Claude
+com.mitchellh.ghostty.desktop           # Ghostty
+google-chrome.desktop                   # Google Chrome
+org.neovim.nvim.desktop                 # Neovim
+slack.desktop                           # Slack
+# thunar.desktop                        # Thunar File Manager (uninstalled; Yazi replaces it)
+waypaper-engine.desktop                 # Waypaper Engine
+yazi-ghostty.desktop                    # Yazi in Ghostty (own entry in ~/.local/share/applications)
+# yazi.desktop                          # stock Yazi entry, hidden: yazi-ghostty.desktop replaces it
+
+# Hidden
+# dropbox.desktop                       # Dropbox (already runs in the background)
+# nm-connection-editor.desktop          # Advanced Network Configuration
+# thunar-bulk-rename.desktop            # Bulk Rename
+# thunar-settings.desktop               # Thunar Preferences
+# xfce4-about.desktop                   # About Xfce
+# qv4l2.desktop                         # Qt V4L2 test Utility
+# qvidcap.desktop                       # Qt V4L2 video capture utility
+# xgps.desktop                          # xgps
+# xgpsspeed.desktop                     # xgpsspeed

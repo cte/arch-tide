@@ -1,0 +1,156 @@
+# Tide boot splash (Plymouth script module): layout B.
+# The computer's name in large light text, a glass password field below it.
+# Images come from ../make-theme.py, drawn at 2x for the 2880x1920 panel;
+# everything here scales by the screen height so other screens get the same layout.
+
+W = Window.GetWidth();
+H = Window.GetHeight();
+S = H / 1920;
+
+fun load(name) {
+    img = Image(name);
+    if (S != 1)
+        img = img.Scale(Math.Int(img.GetWidth() * S + 0.5), Math.Int(img.GetHeight() * S + 0.5));
+    return img;
+}
+
+fun place(sprite, img, cx, cy, z) {          # centre a sprite on (cx, cy)
+    sprite.SetPosition(Math.Int(cx - img.GetWidth() / 2), Math.Int(cy - img.GetHeight() / 2), z);
+}
+
+# ---- Background and name
+bg = Sprite(Image("bg.png").Scale(W, H));
+bg.SetPosition(0, 0, -100);
+
+NAME_Y  = H * 0.40;
+FIELD_Y = H * 0.54;
+
+name_img = load("name.png");
+name = Sprite(name_img);
+place(name, name_img, W / 2, NAME_Y, 10);
+
+# ---- Password field (hidden until a password is asked for)
+field_img = load("field.png");
+field_wrong_img = load("field-wrong.png");
+field = Sprite(field_img);
+place(field, field_img, W / 2, FIELD_Y, 10);
+field.SetOpacity(0);
+
+TEXT_X = W / 2 - 440 * S + 52 * S;           # field's left edge plus its inner padding (questions)
+
+placeholder_img = load("placeholder.png");
+placeholder = Sprite(placeholder_img);
+place(placeholder, placeholder_img, W / 2, FIELD_Y, 20);   # centred, like the lock screen
+placeholder.SetOpacity(0);
+
+wrong_img = load("wrong.png");
+wrong = Sprite(wrong_img);
+place(wrong, wrong_img, W / 2, FIELD_Y + 31 * 2 * S + 40 * S, 20);
+wrong.SetOpacity(0);
+
+dot_img = load("dot.png");
+DOT_STEP = 20 * 2 * S;                       # 10pt dot + 10pt gap, at 2x (as hyprlock draws them)
+MAX_DOTS = 19;                               # as many as fit inside the field
+for (i = 0; i < MAX_DOTS; i++) {
+    dots[i] = Sprite(dot_img);
+    dots[i].SetOpacity(0);
+}
+
+fun place_dots(n) {                          # centre the row of n dots in the field
+    x0 = W / 2 - ((n - 1) * DOT_STEP + dot_img.GetWidth()) / 2;
+    for (i = 0; i < n; i++)
+        dots[i].SetPosition(Math.Int(x0 + i * DOT_STEP), Math.Int(FIELD_Y - dot_img.GetHeight() / 2), 20);
+}
+
+# ---- Spinner, in the field's place while booting or unlocking
+for (i = 0; i < 36; i++) {
+    n = i + 1;
+    if (n < 10) frames[i] = load("throbber-000" + n + ".png");
+    else        frames[i] = load("throbber-00" + n + ".png");
+}
+spinner = Sprite(frames[0]);
+place(spinner, frames[0], W / 2, FIELD_Y, 20);
+
+global.tick = 0;
+global.spinning = 1;
+global.prompting = 0;
+global.prompts = 0;
+
+fun refresh() {
+    if (global.spinning) {
+        global.tick = global.tick + 1;
+        f = Math.Int(global.tick / 2);
+        f = f - Math.Int(f / 36) * 36;
+        spinner.SetImage(frames[f]);
+        spinner.SetOpacity(1);
+    } else {
+        spinner.SetOpacity(0);
+    }
+}
+
+fun show_field(on) {
+    field.SetOpacity(on);
+    global.spinning = 1 - on;
+    if (!on) {
+        placeholder.SetOpacity(0);
+        wrong.SetOpacity(0);
+        for (i = 0; i < MAX_DOTS; i++) dots[i].SetOpacity(0);
+    }
+}
+
+fun display_password(prompt, bullets) {
+    if (!global.prompting) {                 # a new prompt: a second one means the last try failed
+        global.prompting = 1;
+        global.prompts = global.prompts + 1;
+        global.failed = global.prompts > 1;
+    }
+    if (bullets > 0) global.failed = 0;      # typing again clears the error
+    show_field(1);
+    if (global.failed) {
+        field.SetImage(field_wrong_img);
+        wrong.SetOpacity(1);
+    } else {
+        field.SetImage(field_img);
+        wrong.SetOpacity(0);
+    }
+    if (bullets == 0) placeholder.SetOpacity(1);
+    else placeholder.SetOpacity(0);
+    shown = bullets;
+    if (shown > MAX_DOTS) shown = MAX_DOTS;
+    place_dots(shown);
+    for (i = 0; i < MAX_DOTS; i++) {
+        if (i < shown) dots[i].SetOpacity(1);
+        else dots[i].SetOpacity(0);
+    }
+}
+
+fun display_normal() {                       # prompt answered: back to the spinner
+    global.prompting = 0;
+    show_field(0);
+}
+
+# Rare: questions (e.g. a recovery key) and status messages, in Plymouth's own font.
+fun display_question(prompt, entry) {
+    display_password(prompt, 0);
+    placeholder.SetOpacity(0);
+    global.question_img = Image.Text(entry, 0.91, 0.96, 0.98, 1, "Sans 36");
+    global.question = Sprite(global.question_img);
+    global.question.SetPosition(Math.Int(TEXT_X), Math.Int(FIELD_Y - global.question_img.GetHeight() / 2), 30);
+}
+
+fun display_message(text) {
+    global.message_img = Image.Text(text, 0.91, 0.96, 0.98, 0.55, "Sans 26");
+    global.message = Sprite(global.message_img);
+    place(global.message, global.message_img, W / 2, H * 0.90, 30);
+}
+
+fun hide_message(text) {
+    global.message.SetOpacity(0);
+}
+
+Plymouth.SetRefreshFunction(refresh);
+Plymouth.SetDisplayPasswordFunction(display_password);
+Plymouth.SetDisplayQuestionFunction(display_question);
+Plymouth.SetDisplayNormalFunction(display_normal);
+Plymouth.SetMessageFunction(display_message);
+Plymouth.SetHideMessageFunction(hide_message);

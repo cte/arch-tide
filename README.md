@@ -1,0 +1,80 @@
+# arch-tide
+
+The Arch Linux desktop on `cipher` (Framework 13, AMD): Hyprland with the **Tide** theme, which is dark teal glass with a #6fd3ee accent.
+
+The repo mirrors the home folder. Real paths such as `~/.config/hypr` are symlinks into this repo, so you edit in either place and git sees the change.
+
+## What's here
+
+| Path | What it is |
+| --- | --- |
+| `.config/tide/` | **Start here.** `tide.toml` holds the design tokens (colours, glass, fonts, cursor, motion). `apply.py` writes them into `gen/`, one file per app. `marks/` holds the white app marks used for notification icons. `boot/` holds the boot splash. |
+| `.config/hypr/` | Hyprland (Lua config), the app-switcher logic (`appswitch.lua`), hyprlock and hypridle, and the wallpaper keys |
+| `.config/quickshell/` | Quickshell panels: `appswitch` (Cmd+Tab style switcher), `launcher` (command palette with an app allowlist), `tide` (volume/brightness pop-up and power menu) |
+| `.config/waybar/` | The top bar, a pager that always shows 5 workspaces, and the clock script |
+| `.config/swaync/` | The notification centre |
+| `.config/ghostty/` | The terminal |
+| `.config/yazi/` | The file manager; `make_theme.py` builds `theme.toml` |
+| `.config/nvim/`, `starship/`, `bat/` | Editor, prompt and pager |
+| `.config/gtk-*/settings.ini` | Dark preference for GTK apps |
+| `.config/systemd/user/dropbox.service.d/` | Runs Dropbox's self-updating copy (stops a restart loop) |
+| `.local/share/applications/` | Yazi as the folder handler; ChatGPT run natively on Wayland |
+| `.zprofile` | Auto-login on tty1 starts Hyprland via `start-hyprland` |
+| `.zshrc` | Shell |
+| `packages/` | Explicitly installed packages: `pacman.txt` (repos), `aur.txt` (AUR) |
+| `scripts/link.sh` | Creates the symlinks and runs the generators |
+
+These are generated and kept out of git: `.config/tide/gen/` and the boot images drawn by `boot/make-theme.py`.
+
+## Set up a machine
+
+```bash
+git clone https://github.com/cte/arch-tide.git ~/arch-tide
+sudo pacman -S --needed - < ~/arch-tide/packages/pacman.txt
+paru -S --needed - < ~/arch-tide/packages/aur.txt
+~/arch-tide/scripts/link.sh --force
+sudo ~/.config/tide/boot/install.sh
+```
+
+`link.sh` replaces anything already at the linked paths (`--force`), then:
+
+- runs `tide/apply.py`, which writes `gen/`, sets the cursor, and builds the notification icons along with swaync's icon drop-in
+- hides launcher apps that aren't on the allowlist
+- makes Yazi the folder handler
+- fixes Wispr Flow's icon name
+
+Run it without `--force` and it only links paths that are free. `--adopt` moves this machine's own files into the repo first.
+
+`boot/install.sh` sets up the Plymouth disk-unlock splash, auto-login on tty1, and a fallback boot entry, "Arch Linux (no splash)".
+
+The Phinger cursor isn't packaged here. Install it from [phinger-cursors releases](https://github.com/phisch/phinger-cursors/releases) into `~/.local/share/icons`.
+
+## Changing the look
+
+Edit `~/.config/tide/tide.toml`, then:
+
+```bash
+~/.config/tide/apply.py --reload
+```
+
+Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/.config/tide/boot/install.sh`.
+
+## Keys
+
+`kb_options = ctrl:swap_lalt_lctl`, so the key **labelled Ctrl** sends Alt, and the key **labelled Alt** sends Ctrl. The table uses the labels on the keys.
+
+| Keys | Action |
+| --- | --- |
+| Super+Space | Command palette |
+| Super+Q / E | Terminal / files (Yazi) |
+| Super+C | Close window |
+| Super+F / V | Fullscreen / float |
+| Super+Escape | Lock |
+| Super+1…0 (+Shift) | Go to workspace (move window there) |
+| Super+Ctrl+←/→ (+Shift) | Previous/next workspace (take the window along) |
+| Super+arrows (+Shift) | Focus (move) window |
+| Super+S (+Shift) | Scratchpad |
+| Super+W / Shift+W | Random wallpaper / wallpaper gallery |
+| Super+Alt+←/→ | Previous/next wallpaper |
+| Print, Shift+Print, Super+Print | Screenshot of a region, a window, or the whole screen |
+| Super+M | Log out |

@@ -1,0 +1,61 @@
+# Tide theme: font, translucent dark-teal glass and the 16-colour palette all come
+# from Tide's tokens (edit ~/.config/tide/tide.toml, run ~/.config/tide/apply.py --reload).
+# Palette slots: 0/8 black (8 = dim text, suggestions), 1/9 red, 2/10 mint, 3/11 sand,
+# 4/12 blue, 5/13 lilac, 6/14 cyan = Tide accent, 7/15 white.
+config-file = ~/.config/tide/gen/ghostty
+
+# GTK4 apps must request blur themselves (ext-background-effect protocol);
+# Hyprland's own blur doesn't apply to them.
+background-blur = true
+
+# Minimal chrome: no GTK title bar, a little breathing room around the text
+gtk-titlebar = false
+window-padding-x = 12
+window-padding-y = 10
+window-padding-balance = true
+
+# Mac-style keys. Left Alt and Left Ctrl are swapped system-wide (Hyprland
+# kb_options ctrl:swap_lalt_lctl), so the physical Alt key (Mac's Cmd spot)
+# sends Ctrl, and the physical Ctrl key sends Alt.
+#   physical Alt + C / V  ->  Ctrl+C / Ctrl+V  ->  copy / paste (like Cmd+C / Cmd+V)
+#   physical Ctrl + any letter -> Alt+letter -> that terminal control key (^A..^Z),
+#   exactly like Ctrl in a Mac terminal: ^C interrupt, ^D exit, ^R history search, ...
+# Trade-off: Alt+letter shortcuts (e.g. Alt+B/F word jumps) aren't available in Ghostty.
+# Ctrl+Shift+C / V still copy and paste too (Ghostty defaults).
+keybind = ctrl+c=copy_to_clipboard:mixed
+keybind = ctrl+v=paste_from_clipboard
+keybind = alt+a=text:\x01
+keybind = alt+b=text:\x02
+keybind = alt+c=text:\x03
+keybind = alt+d=text:\x04
+keybind = alt+e=text:\x05
+keybind = alt+f=text:\x06
+keybind = alt+g=text:\x07
+keybind = alt+h=text:\x08
+keybind = alt+i=text:\x09
+keybind = alt+j=text:\x0a
+keybind = alt+k=text:\x0b
+keybind = alt+l=text:\x0c
+keybind = alt+m=text:\x0d
+keybind = alt+n=text:\x0e
+keybind = alt+o=text:\x0f
+keybind = alt+p=text:\x10
+keybind = alt+q=text:\x11
+keybind = alt+r=text:\x12
+keybind = alt+s=text:\x13
+keybind = alt+t=text:\x14
+keybind = alt+u=text:\x15
+keybind = alt+v=text:\x16
+keybind = alt+w=text:\x17
+keybind = alt+x=text:\x18
+keybind = alt+y=text:\x19
+keybind = alt+z=text:\x1a
+# Ctrl+[ (Escape), Ctrl+\ (quit signal), Ctrl+] and Ctrl+Space, for completeness
+keybind = alt+bracket_left=text:\x1b
+keybind = alt+backslash=text:\x1c
+keybind = alt+bracket_right=text:\x1d
+keybind = alt+space=text:\x00
+
+# Let Ctrl+Enter reach the program (e.g. Claude Code) instead of Ghostty's
+# default Ctrl+Enter = toggle fullscreen. F11-style fullscreen is still on Hyprland's Super+F.
+keybind = ctrl+enter=unbind

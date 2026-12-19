@@ -1,0 +1,9 @@
+1password
+claude-desktop
+dropbox
+dropbox-cli
+google-chrome
+overskride-bin
+paru-bin
+slack-desktop
+waypaper-engine

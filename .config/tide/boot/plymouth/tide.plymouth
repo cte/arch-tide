@@ -1,0 +1,10 @@
+[Plymouth Theme]
+Name=Tide
+Description=Tide: the computer's name above a glass password field (layout B, centred like the lock screen)
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/tide
+ScriptFile=/usr/share/plymouth/themes/tide/tide.script
+# Plymouth's own text (rare status messages) uses this; mkinitcpio copies it into the boot image
+Font=Noto Sans 13

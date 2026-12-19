@@ -1,0 +1,80 @@
+# Tide: the one place the desktop's look is defined.
+#
+# Edit this file, then run:  ~/.config/tide/apply.py --reload
+# That writes ~/.config/tide/gen/* (one file per app, never edit those by hand)
+# and reloads whatever is running. Each app's own config pulls in its gen file:
+#   Hyprland  hypr/hyprland.lua        dofile(".../tide/gen/tide.lua")
+#   Waybar    waybar/style.css         @import "../tide/gen/waybar.css"
+#   swaync    swaync/style.css         @import ".../tide/gen/swaync.css"
+#   hyprlock  hypr/hyprlock.conf       source = .../tide/gen/hyprlock.conf
+#   Ghostty   ghostty/config           config-file = .../tide/gen/ghostty
+#   Quickshell (switcher, palette, OSD, power menu)   Tide.qml -> gen/Tide.qml
+#   Waybar clock script                gen/tide.json
+#
+# Colours are "#rrggbb"; opacities are 0–1 and combine with a colour where used.
+
+[color]
+base     = "#04161e"   # deep teal: glass panels and the bar
+window   = "#07161d"   # terminal background
+fg       = "#e8f6fa"   # text
+muted    = "#c8ebf5"   # dim text (used with alpha.dim)
+accent   = "#6fd3ee"   # Tide teal
+edge     = "#5ac8e6"   # hairline edges (used with alpha.edge)
+warn     = "#f5d77a"
+crit     = "#ff7a8a"
+ok       = "#8fe3c0"
+shadow   = "#000000"
+
+[alpha]
+glass     = 0.50   # floating panels: switcher, palette, notifications, OSD, power menu
+bar       = 0.45   # the top bar, a touch lighter than panels
+edge      = 0.18   # panel hairline
+hilite    = 0.14   # selected / hovered row: faint teal wash
+soft      = 0.80   # secondary text (unselected rows)
+dim       = 0.55   # tertiary text (titles, times, hints)
+faint     = 0.38   # placeholders, captions
+control   = 0.10   # key caps, chips, switch tracks (muted colour)
+terminal  = 0.82   # Ghostty background
+border_active   = 0.60   # window borders
+border_inactive = 0.12
+
+[radius]
+window  = 14   # app windows
+panel   = 20   # floating panels
+popover = 14   # small pop-ups: tooltips, calendar, menus
+row     = 12   # selected-row highlight inside a panel
+control = 8    # buttons, switches, chips
+
+[space]
+panel_pad  = 10   # inside a panel, around its rows
+row_height = 40
+row_inset  = 12   # inside a row, before the icon / after trailing text
+
+[font]
+ui        = "Noto Sans"
+ui_icons  = "NotoSans Nerd Font Propo"   # ui text that also contains Nerd Font icons
+mono      = "NotoSansM Nerd Font Mono"
+size      = 13    # body text in panels and the bar (px)
+size_small = 12
+size_title = 14
+mono_size = 11    # terminal (pt)
+
+[cursor]
+theme = "phinger-cursors-light"   # in ~/.local/share/icons; phinger-cursors-dark is installed too
+size  = 24
+
+[motion]
+# One timing for everything that opens and closes: bar drawers, switcher highlight,
+# palette, notifications, OSD, power menu, lock screen fade.
+fast   = 120   # ms: highlight moves, hover
+normal = 200   # ms: panels opening
+slow   = 300   # ms: panels sliding/fading out
+curve  = [0.23, 1.0, 0.32, 1.0]   # easeOutQuint
+
+[terminal]
+# Ghostty's 16 colours: normal, then bright
+palette = [
+  "#0f2a33", "#ff7a8a", "#8fe3c0", "#f5d77a", "#6fa8ee", "#c3a6f5", "#6fd3ee", "#c8dde4",
+  "#4b6b75", "#ff9aa7", "#b0f0d5", "#fbe7a6", "#9cc4f5", "#d9c4fa", "#a0e6f6", "#f2fbfd",
+]
+selection = "#1d4a57"

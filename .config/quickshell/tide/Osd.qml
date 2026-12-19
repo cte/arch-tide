@@ -1,0 +1,144 @@
+// Volume / brightness pop-up: a small Tide glass pill near the bottom of the screen,
+// shown for a moment whenever a level changes.
+//   Volume and mute:  follows PipeWire's default output (any change, from keys or the bar).
+//   Microphone mute:  follows the default input's mute.
+//   Brightness:       Hyprland's brightness keys send an "osd\tbrightness" custom event
+//                     after changing it; this reads the level back with brightnessctl.
+
+import QtQuick
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
+import Quickshell.Services.Pipewire
+import Quickshell.Wayland
+
+Scope {
+    id: osd
+
+    readonly property int holdMs: 1200        // how long the pill stays after the last change
+    readonly property int pillWidth: 232
+    readonly property int pillHeight: 44
+    readonly property int bottomGap: 96
+
+    property string kind: "volume"            // volume | brightness | mic
+    property real   level: 0                  // 0..1
+    property bool   muted: false
+    property bool   shown: false
+    property bool   ready: false              // ignore the initial values PipeWire reports at start
+
+    readonly property var sink: Pipewire.defaultAudioSink
+    readonly property var source: Pipewire.defaultAudioSource
+    PwObjectTracker { objects: [osd.sink, osd.source] }
+
+    Timer { interval: 1500; running: true; onTriggered: osd.ready = true }
+    Timer { id: hideTimer; interval: osd.holdMs; onTriggered: osd.shown = false }
+
+    function show(k, l, m) {
+        if (!ready) return;
+        kind = k; level = Math.max(0, Math.min(1, l)); muted = m;
+        shown = true;
+        hideTimer.restart();
+    }
+
+    Connections {
+        target: osd.sink ? osd.sink.audio : null
+        function onVolumeChanged() { osd.show("volume", osd.sink.audio.volume, osd.sink.audio.muted); }
+        function onMutedChanged()  { osd.show("volume", osd.sink.audio.volume, osd.sink.audio.muted); }
+    }
+    Connections {
+        target: osd.source ? osd.source.audio : null
+        function onMutedChanged() { osd.show("mic", osd.source.audio.muted ? 0 : 1, osd.source.audio.muted); }
+    }
+
+    // Brightness: read it back after the keys change it. brightnessctl -e4 sets steps on a
+    // perceptual curve, so show the level on that curve too (cur/max to the 1/4).
+    Process {
+        id: readBrightness
+        command: ["brightnessctl", "-d", "amdgpu_bl1", "-m"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const f = text.trim().split(",");
+                const cur = parseInt(f[2]), max = parseInt(f[4]);
+                if (max > 0) osd.show("brightness", Math.pow(cur / max, 0.25), false);
+            }
+        }
+    }
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (event.name !== "custom") return;
+            const f = event.data.trim().split("\t");
+            if (f[0] === "osd" && f[1] === "brightness") readBrightness.running = true;
+        }
+    }
+
+    function glyph() {
+        if (kind === "mic") return muted ? 0xF036D : 0xF036C;
+        if (kind === "brightness") return level < 0.34 ? 0xF00DE : level < 0.67 ? 0xF00DF : 0xF05A8;
+        if (muted || level === 0) return 0xF075F;
+        return level < 0.34 ? 0xF057F : level < 0.67 ? 0xF0580 : 0xF057E;
+    }
+
+    PanelWindow {
+        id: win
+        visible: osd.shown
+        screen: {
+            const m = Hyprland.focusedMonitor;
+            for (const s of Quickshell.screens) if (m && s.name === m.name) return s;
+            return Quickshell.screens[0];
+        }
+        anchors.bottom: true
+        margins.bottom: osd.bottomGap
+        implicitWidth: osd.pillWidth
+        implicitHeight: osd.pillHeight
+        exclusionMode: ExclusionMode.Ignore
+        color: "transparent"
+        mask: Region {}                                    // never takes clicks
+        WlrLayershell.namespace: "tide-osd"
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        Rectangle {
+            anchors.fill: parent
+            radius: height / 2
+            color: Tide.glass
+            border.color: Tide.edge
+            border.width: 1
+
+            Text {
+                id: icon
+                anchors { left: parent.left; leftMargin: 18; verticalCenter: parent.verticalCenter }
+                width: 20
+                horizontalAlignment: Text.AlignHCenter
+                text: String.fromCodePoint(osd.glyph())
+                color: osd.muted ? Tide.dim : Tide.fg
+                font { family: Tide.iconFont; pixelSize: 18 }
+            }
+
+            // Level bar (the mic just shows on/off, so it gets a label instead)
+            Rectangle {
+                id: track
+                visible: osd.kind !== "mic"
+                anchors { left: icon.right; leftMargin: 14; right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+                height: 6
+                radius: 3
+                color: Tide.line
+                Rectangle {
+                    width: Math.max(parent.height, parent.width * osd.level)
+                    visible: osd.level > 0
+                    height: parent.height
+                    radius: parent.radius
+                    color: osd.muted ? Tide.dim : Tide.fg
+                    Behavior on width { NumberAnimation { duration: Tide.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve } }
+                }
+            }
+            Text {
+                visible: osd.kind === "mic"
+                anchors { left: icon.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
+                text: osd.muted ? "Microphone off" : "Microphone on"
+                color: osd.muted ? Tide.soft : Tide.fg
+                font { family: Tide.font; pixelSize: Tide.size; weight: Font.Medium }
+            }
+        }
+    }
+}
