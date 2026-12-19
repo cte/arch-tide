@@ -1,6 +1,6 @@
 //@ pragma IconTheme Adwaita
 // Mission Control for Hyprland (Tide theme): every window on the current workspace,
-// shown live and spread out so none overlap. Each one glides out from where it sits
+// spread out so none overlap (pictures refresh once a second). Each one glides out from where it sits
 // and back again. A strip along the top shows the workspaces, with their apps' marks.
 //
 // Open/close:  Super + the key labelled Ctrl + Up, or a three-finger swipe up
@@ -360,12 +360,20 @@ ShellRoot {
                 Behavior on width  { enabled: root.animate; NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
                 Behavior on height { enabled: root.animate; NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
 
-                // live picture of the window, with the window's own rounded corners
+                // picture of the window, with the window's own rounded corners. Taken when
+                // the overview opens and refreshed once a second, not live: a live copy
+                // grabs every window at full size 120 times a second (GPU ~80%, fans).
                 ScreencopyView {
                     id: shot
                     anchors.fill: parent
                     captureSource: root.open ? thumb.modelData.tl.wayland : null
-                    live: root.open
+                    live: false
+                    Timer {
+                        interval: 1000
+                        repeat: true
+                        running: root.spread
+                        onTriggered: shot.captureFrame()
+                    }
                     layer.enabled: true
                     layer.effect: MultiEffect {
                         maskEnabled: true
