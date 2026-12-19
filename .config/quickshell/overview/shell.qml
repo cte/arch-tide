@@ -117,6 +117,17 @@ ShellRoot {
     readonly property real monY: monInfo ? (monInfo.y || 0) : 0
     readonly property real resL: monInfo && monInfo.reserved ? monInfo.reserved[0] : 0
     readonly property real resT: monInfo && monInfo.reserved ? monInfo.reserved[1] : 0
+    // the monitor in pixels, for decoding the wallpaper once at a size that doesn't change
+    readonly property int  monPxW: monInfo ? (monInfo.width || 2880) : 2880
+    readonly property int  monPxH: monInfo ? (monInfo.height || 1920) : 1920
+    readonly property real monScale: monInfo ? (monInfo.scale || 1) : 1
+    readonly property real resR: monInfo && monInfo.reserved ? monInfo.reserved[2] : 0
+    readonly property real resB: monInfo && monInfo.reserved ? monInfo.reserved[3] : 0
+    // the overview's area: the monitor below Waybar (the window itself is 1x1 while closed)
+    readonly property real monW: monPxW / monScale
+    readonly property real monH: monPxH / monScale
+    readonly property real areaW: monW - resL - resR
+    readonly property real areaH: monH - resT - resB
 
     // Windows on the active workspace, from Hyprland's last client list.
     readonly property var windows: {
@@ -202,7 +213,7 @@ ShellRoot {
         }
         return { rects: rects, cols: best.cols };
     }
-    readonly property var grid: layout(windows, panel.width, panel.height)
+    readonly property var grid: layout(windows, areaW, areaH)
 
     // ---- open / close ------------------------------------------------------------------------
     function show() {
@@ -210,7 +221,6 @@ ShellRoot {
         Hyprland.refreshToplevels();          // fresh positions for the glide out
         Hyprland.refreshMonitors();
         markList.running = true;
-        wallQuery.running = true;
         shownWs = activeWs;
         filter = "";
         dropWs = -1;
@@ -244,7 +254,10 @@ ShellRoot {
     Timer {
         id: finish
         interval: root.duration
-        onTriggered: { root.open = false; root.animate = false; }
+        onTriggered: {
+            root.open = false; root.animate = false;
+            wallQuery.running = true;         // a new wallpaper loads now, while hidden, not as it opens
+        }
     }
     function toggle() { open ? close("") : show(); }
     // The windows page across like one sheet: the old workspace's slide out one side
@@ -329,24 +342,31 @@ ShellRoot {
     }
 
     // ---- window ---------------------------------------------------------------------------------
+    // Never unmapped: closed, it is one pixel, out of the way under Waybar, taking no input.
+    // Opening just makes it full size. (Made afresh each time, it took 100-300 ms to appear:
+    // a new surface made Qt reload every picture of the wallpaper, and Hyprland fade it in.)
+    Region { id: noInput }
     PanelWindow {
         id: panel
-        visible: root.open
+        visible: true
         screen: {
             const m = Hyprland.focusedMonitor;
             for (const s of Quickshell.screens) if (m && s.name === m.name) return s;
             return Quickshell.screens[0];
         }
-        anchors { top: true; bottom: true; left: true; right: true }
+        anchors { top: true; left: true; bottom: root.open; right: root.open }
+        implicitWidth: 1
+        implicitHeight: 1
+        mask: root.open ? null : noInput
         // Below Waybar, and opaque: Hyprland can skip drawing everything underneath, and
         // nothing is blurred per frame. (Hyprland blurring the screen behind a see-through
         // overview cost 24-40 ms a frame; this way frames take about 8, a full 120 Hz.)
-        exclusionMode: ExclusionMode.Normal
+        exclusionMode: root.open ? ExclusionMode.Normal : ExclusionMode.Ignore
         color: Tide.base
         surfaceFormat.opaque: true
         WlrLayershell.namespace: "overview"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        WlrLayershell.layer: root.open ? WlrLayer.Overlay : WlrLayer.Bottom
+        WlrLayershell.keyboardFocus: root.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
         // Backdrop: the wallpaper, lined up with the real one, so the first frame looks just
         // like the desktop. As the windows spread, a blurred, tinted copy fades in over it.
@@ -354,13 +374,14 @@ ShellRoot {
         Item {
             id: backdrop
             anchors.fill: parent
+            // Decoded once, at the monitor's size, and kept.
             Image {
                 x: -root.resL; y: -root.resT
-                width: panel.width + root.resL; height: panel.height + root.resT
+                width: root.monW; height: root.monH
                 source: root.wallpaper
-                sourceSize { width: width * 2; height: height * 2 }
+                sourceSize { width: root.monPxW; height: root.monPxH }
                 fillMode: Image.PreserveAspectCrop
-                cache: true
+                asynchronous: true
             }
             Item {
                 anchors.fill: parent
@@ -370,7 +391,7 @@ ShellRoot {
                 Image {
                     id: wallSmall
                     x: -root.resL; y: -root.resT
-                    width: panel.width + root.resL; height: panel.height + root.resT
+                    width: root.monW; height: root.monH
                     source: root.wallpaper
                     sourceSize.width: 720
                     fillMode: Image.PreserveAspectCrop
@@ -439,7 +460,7 @@ ShellRoot {
                     readonly property var ws: root.strip[index] || { id: index + 1, classes: [] }
                     readonly property bool current: ws.id === root.activeWs
                     readonly property bool dropHere: root.dropWs === ws.id && !current
-                    readonly property real s: root.miniW / (panel.width + root.resL)
+                    readonly property real s: root.miniW / root.monW
                     width: root.miniW; height: root.miniH + 30
                     Rectangle {
                         anchors { fill: parent; margins: -8; bottomMargin: -4 }
@@ -644,14 +665,14 @@ ShellRoot {
                         dragging = false; dragX = 0; dragY = 0;
                         if (was >= 0 && root.paging() && !leaving) {
                             ghost = true;                     // slide out, away from where we're going
-                            slideX = -root.pageDir() * panel.width;
+                            slideX = -root.pageDir() * root.areaW;
                             ghostDone.restart();
                         }
                         leaving = false;
                     } else if (was < 0 && root.paging()) {
                         placeNow = true;                      // start one page over...
                         ghost = false;
-                        slideX = root.pageDir() * panel.width;
+                        slideX = root.pageDir() * root.areaW;
                         Qt.callLater(() => { thumb.placeNow = false; thumb.slideX = 0; });   // ...and slide in
                     } else if (was < 0) {
                         slideX = 0;
