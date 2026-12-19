@@ -1,7 +1,8 @@
 //@ pragma IconTheme Adwaita
 // Mission Control for Hyprland (Tide theme): every window on the current workspace,
-// spread out so none overlap. Each one glides out from where it sits and back again.
-// A strip along the top shows the workspaces, with their apps' marks.
+// spread out so none overlap, each on a frosted glass card with its name in a header.
+// Each one glides out from where it sits and back again. Along the top, every workspace
+// as a miniature desktop (wallpaper and windows), on glass cards too.
 //
 // Open/close:  Super + the key labelled Ctrl + Up opens (or closes), + Down closes;
 //              a three-finger swipe up opens, down closes
@@ -29,16 +30,32 @@ ShellRoot {
     id: root
 
     // ---- look (Tide) -------------------------------------------------------------
-    readonly property int    stripHeight: 88      // workspace strip, including its margins
+    readonly property int    stripHeight: 208     // workspace miniatures, including their margins
+    readonly property int    miniW: 186
+    readonly property int    miniH: 124
     readonly property int    margin:      56      // around the window grid
-    readonly property int    gap:         36      // between windows
-    readonly property int    labelSpace:  30      // under each window, for its name
+    readonly property int    gap:         44      // between windows
+    readonly property int    labelSpace:  46      // the card header above each window
     readonly property real   maxScale:    0.8     // windows always shrink a little
     readonly property int    radius:      14      // Hyprland's window rounding (tide.rounding)
     readonly property int    dragWidth:   200     // a window being dragged shrinks to this
     readonly property int    duration:    Tide.slow
     readonly property var    curve:       Tide.curve
 
+
+    // the wallpaper, for the workspace miniatures (awww says what it is showing)
+    property string wallpaper: ""
+    Process {
+        id: wallQuery
+        command: ["sh", "-c", "awww query 2>&1"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const m = text.match(/image: (.+)$/m);
+                if (m) root.wallpaper = "file://" + m[1].trim();
+            }
+        }
+    }
     readonly property string home:  Quickshell.env("HOME")
     readonly property string marks: home + "/.config/tide/marks"
 
@@ -131,8 +148,16 @@ ShellRoot {
             if (id > last && id <= 10) last = id;
             (apps[id] = apps[id] || []).push(o.class);
         }
+        const wins = {};
+        const mon = monitor ? monitor.lastIpcObject : null;
+        const mx = mon ? (mon.x || 0) : 0, my = mon ? (mon.y || 0) : 0;
+        for (const t of Hyprland.toplevels.values) {
+            const o = t.lastIpcObject;
+            if (!o || !o.workspace || !o.at || !o.size || o.pinned || o.hidden || !o.class || !t.wayland) continue;
+            (wins[o.workspace.id] = wins[o.workspace.id] || []).push({ tl: t, x: o.at[0] - mx, y: o.at[1] - my, w: o.size[0], h: o.size[1] });
+        }
         const out = [];
-        for (let i = 1; i <= last; i++) out.push({ id: i, classes: apps[i] || [] });
+        for (let i = 1; i <= last; i++) out.push({ id: i, classes: apps[i] || [], wins: wins[i] || [] });
         return out;
     }
 
@@ -178,6 +203,7 @@ ShellRoot {
         Hyprland.refreshToplevels();          // fresh positions for the glide out
         Hyprland.refreshMonitors();
         markList.running = true;
+        wallQuery.running = true;
         filter = "";
         dropWs = -1;
         closing = "";
@@ -312,8 +338,12 @@ ShellRoot {
         // Dimmed backdrop; a click on it closes.
         Rectangle {
             anchors.fill: parent
-            color: Tide.base
-            opacity: root.spread ? 0.82 : 0
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Qt.rgba(4/255, 22/255, 30/255, 0.74) }
+                GradientStop { position: 0.35; color: Qt.rgba(4/255, 22/255, 30/255, 0.52) }
+                GradientStop { position: 1.0; color: Qt.rgba(4/255, 22/255, 30/255, 0.7) }
+            }
+            opacity: root.spread ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: root.duration; easing.type: Easing.OutCubic } }
             MouseArea { anchors.fill: parent; onClicked: root.close("") }
         }
@@ -350,67 +380,128 @@ ShellRoot {
         Row {
             id: stripRow
             anchors.horizontalCenter: parent.horizontalCenter
-            y: root.spread ? 22 : -root.stripHeight
+            y: root.spread ? 34 : -root.stripHeight
             opacity: root.spread ? 1 : 0
             Behavior on y { NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
             Behavior on opacity { NumberAnimation { duration: root.duration } }
-            spacing: 10
+            spacing: 26
             Repeater {
                 model: root.strip
-                delegate: Rectangle {
+                delegate: Item {
                     id: pill
                     required property var modelData
                     readonly property bool current: modelData.id === root.activeWs
                     readonly property bool dropHere: root.dropWs === modelData.id && !current
-                    width: Math.max(76, marksRow.width + 44); height: 48
-                    radius: Tide.radiusPopover
-                    color: dropHere ? Tide.hilite : current ? Tide.hilite : pillMouse.containsMouse ? Tide.control : Tide.glass
-                    border.color: dropHere ? Tide.accent : current ? Tide.accentLine : Tide.edge
-                    border.width: dropHere ? 2 : 1
-                    scale: dropHere ? 1.08 : 1
-                    Behavior on color { ColorAnimation { duration: Tide.fast } }
-                    Behavior on scale { NumberAnimation { duration: Tide.fast; easing.type: Easing.OutCubic } }
-
-                    Text {
-                        anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                        text: pill.modelData.id
-                        color: pill.current || pill.dropHere ? Tide.fg : Tide.dim
-                        font { family: Tide.font; pixelSize: Tide.sizeSmall; weight: Font.Medium }
-                    }
-                    Row {
-                        id: marksRow
-                        anchors { left: parent.left; leftMargin: 30; verticalCenter: parent.verticalCenter }
-                        spacing: 6
-                        Repeater {
-                            // one mark per app, at most four
-                            model: [...new Set(pill.modelData.classes)].slice(0, 4)
-                            delegate: Item {
-                                required property var modelData
-                                width: 16; height: 16
-                                Image {
-                                    id: stripMark
-                                    anchors.fill: parent
-                                    source: root.markFor(parent.modelData)
-                                    sourceSize { width: 48; height: 48 }
-                                    fillMode: Image.PreserveAspectFit
-                                    smooth: true; mipmap: true
-                                    opacity: pill.current ? 1 : 0.7
-                                }
-                                Text {
-                                    visible: stripMark.source == ""
-                                    anchors.centerIn: parent
-                                    text: root.prettyName(parent.modelData).charAt(0)
-                                    color: Tide.soft
-                                    font { family: Tide.font; pixelSize: 12; weight: Font.DemiBold }
-                                }
+                    readonly property real s: root.miniW / panel.width
+                    width: root.miniW; height: root.miniH + 30
+                    Rectangle {
+                        anchors { fill: parent; margins: -8; bottomMargin: -4 }
+                        radius: 18
+                        scale: mini.scale
+                        color: pill.current || pill.dropHere ? Qt.rgba(20/255, 64/255, 80/255, 0.78) : Qt.rgba(10/255, 36/255, 46/255, 0.72)
+                        border.width: 1
+                        border.color: pill.current || pill.dropHere ? Tide.accentLine : Qt.rgba(111/255, 211/255, 238/255, 0.16)
+                        Rectangle {
+                            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
+                            height: parent.radius; radius: parent.radius
+                            gradient: Gradient {
+                                GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.07) }
+                                GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
                             }
                         }
+                        RectangularShadow {
+                            anchors.fill: parent; z: -1
+                            radius: parent.radius; blur: 30; offset.y: 10
+                            color: Qt.rgba(0, 0, 0, 0.5)
+                        }
+                        RectangularShadow {
+                            anchors.fill: parent; z: -2
+                            radius: parent.radius; blur: 28; spread: 1
+                            color: Qt.rgba(111/255, 211/255, 238/255, 0.4)
+                            opacity: pill.current || pill.dropHere ? 1 : 0
+                        }
                     }
-                    MouseArea {
-                        id: pillMouse
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        onClicked: root.goWorkspace(pill.modelData.id)
+                    Item {
+                        id: mini
+                        width: root.miniW; height: root.miniH
+                        scale: pill.dropHere ? 1.08 : pillMouse.containsMouse && !pill.current ? 1.03 : 1
+                        Behavior on scale { NumberAnimation { duration: Tide.normal; easing.type: Easing.OutCubic } }
+                        Item {
+                            id: miniContent
+                            anchors.fill: parent
+                            layer.enabled: true
+                            layer.effect: MultiEffect {
+                                maskEnabled: true
+                                maskSource: miniMask
+                                maskThresholdMin: 0.5
+                                maskSpreadAtMin: 1.0
+                            }
+                            Image {
+                                anchors.fill: parent
+                                source: root.wallpaper
+                                sourceSize.width: 480
+                                fillMode: Image.PreserveAspectCrop
+                                asynchronous: true
+                            }
+                            Repeater {
+                                model: pill.modelData.wins
+                                delegate: ScreencopyView {
+                                    required property var modelData
+                                    x: modelData.x * pill.s; y: modelData.y * pill.s
+                                    width: modelData.w * pill.s; height: modelData.h * pill.s
+                                    captureSource: root.open ? modelData.tl.wayland : null
+                                    live: false
+                                }
+                            }
+                            Rectangle {                // dim the ones you are not on
+                                anchors.fill: parent
+                                color: Tide.base
+                                opacity: pill.current ? 0 : 0.28
+                            }
+                        }
+                        Rectangle {
+                            id: miniMask
+                            anchors.fill: parent
+                            radius: 10
+                            visible: false
+                            layer.enabled: true
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 10
+                            color: "transparent"
+                            border.color: Qt.rgba(1, 1, 1, 0.06)
+                            border.width: 1
+                        }
+                        MouseArea {
+                            id: pillMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: root.goWorkspace(pill.modelData.id)
+                        }
+                    }
+                    Row {
+                        anchors { horizontalCenter: parent.horizontalCenter; top: mini.bottom; topMargin: 9 }
+                        spacing: 6
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: pill.modelData.id
+                            color: pill.current ? Tide.accent : Tide.dim
+                            font { family: Tide.font; pixelSize: Tide.sizeSmall; weight: Font.DemiBold }
+                        }
+                        Repeater {
+                            model: [...new Set(pill.modelData.classes)].slice(0, 4)
+                            delegate: Image {
+                                required property var modelData
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 13; height: 13
+                                source: root.markFor(modelData)
+                                sourceSize { width: 39; height: 39 }
+                                fillMode: Image.PreserveAspectFit
+                                opacity: pill.current ? 1 : 0.65
+                                visible: source != ""
+                            }
+                        }
                     }
                 }
             }
@@ -448,9 +539,11 @@ ShellRoot {
                 property real pressY: 0
 
                 visible: slot >= 0
+                scale: isSel && root.spread ? 1.025 : 1
+                Behavior on scale { NumberAnimation { duration: Tide.normal; easing.type: Easing.OutCubic } }
                 z: dragging || leaving ? 10 : 0
                 x: (win ? (atHome || !rect ? win.x : rect.x) : 0) + dragX
-                y: (win ? (atHome || !rect ? win.y : rect.y) : 0) + dragY
+                y: (win ? (atHome || !rect ? win.y : rect.y + root.labelSpace) : 0) + dragY
                 width: win ? (atHome || !rect ? win.w : rect.w) : 1
                 height: win ? (atHome || !rect ? win.h : rect.h) : 1
                 opacity: leaving ? 0 : root.closing === address ? 0.35 : !matched ? 0.22 : dragging && root.dropWs > 0 ? 0.6 : 1
@@ -471,6 +564,58 @@ ShellRoot {
 
                 onSlotChanged: if (slot < 0) { dragging = false; leaving = false; dragX = 0; dragY = 0; }
 
+                Rectangle {                       // the card
+                    id: card
+                    anchors { fill: parent; leftMargin: -9; rightMargin: -9; topMargin: -root.labelSpace + 4; bottomMargin: -9 }
+                    radius: root.radius + 9
+                    color: thumb.isSel ? Qt.rgba(20/255, 64/255, 80/255, 0.78) : Qt.rgba(10/255, 36/255, 46/255, 0.72)
+                    border.width: 1
+                    border.color: thumb.isSel ? Tide.accentLine : Qt.rgba(111/255, 211/255, 238/255, 0.16)
+                    opacity: root.spread && !thumb.dragging ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: root.duration } }
+                    Behavior on color { ColorAnimation { duration: Tide.normal } }
+                    Rectangle {                   // light catching the top edge
+                        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 1 }
+                        height: parent.radius
+                        radius: parent.radius
+                        gradient: Gradient {
+                            GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.07) }
+                            GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
+                        }
+                    }
+                    RectangularShadow {
+                        anchors.fill: parent; z: -1
+                        radius: parent.radius; blur: 44; offset.y: 16
+                        color: Qt.rgba(0, 0, 0, 0.55)
+                    }
+                    RectangularShadow {
+                        anchors.fill: parent; z: -2
+                        radius: parent.radius; blur: 36; spread: 2
+                        color: Qt.rgba(111/255, 211/255, 238/255, 0.45)
+                        opacity: thumb.isSel ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Tide.normal } }
+                    }
+                    Row {                         // mark and title in the header
+                        anchors { left: parent.left; leftMargin: 16; right: parent.right; rightMargin: 16; top: parent.top; topMargin: 11 }
+                        spacing: 8
+                        Image {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 15; height: 15
+                            source: thumb.win ? root.markFor(thumb.win.cls) : ""
+                            sourceSize { width: 45; height: 45 }
+                            fillMode: Image.PreserveAspectFit
+                            visible: source != ""
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.min(implicitWidth, card.width - 60)
+                            text: thumb.modelData.title || (thumb.win ? root.prettyName(thumb.win.cls) : "")
+                            color: thumb.isSel ? Tide.fg : Tide.soft
+                            elide: Text.ElideRight
+                            font { family: Tide.font; pixelSize: Tide.sizeSmall; weight: Font.Medium }
+                        }
+                    }
+                }
                 // picture of the window, with the window's own rounded corners
                 ScreencopyView {
                     id: shot
@@ -503,45 +648,8 @@ ShellRoot {
                     layer.enabled: true
                     layer.smooth: true
                 }
-                // selection ring, just outside the window
-                Rectangle {
-                    anchors { fill: parent; margins: -4 }
-                    radius: root.radius + 4
-                    color: "transparent"
-                    border.color: Tide.accent
-                    border.width: 2
-                    opacity: thumb.isSel && !thumb.dragging ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: Tide.fast } }
-                }
-
-                // app mark and window title, under the window
-                Row {
-                    anchors { top: parent.bottom; topMargin: 10; horizontalCenter: parent.horizontalCenter }
-                    spacing: 7
-                    opacity: root.spread && !thumb.dragging ? (thumb.isSel ? 1 : 0.75) : 0
-                    Behavior on opacity { NumberAnimation { duration: Tide.fast } }
-                    Image {
-                        id: labelMark
-                        anchors.verticalCenter: parent.verticalCenter
-                        visible: source != ""
-                        width: 14; height: 14
-                        source: thumb.win ? root.markFor(thumb.win.cls) : ""
-                        sourceSize { width: 42; height: 42 }
-                        fillMode: Image.PreserveAspectFit
-                        smooth: true; mipmap: true
-                    }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, Math.max(80, thumb.width - 24))
-                        text: thumb.modelData.title || (thumb.win ? root.prettyName(thumb.win.cls) : "")
-                        color: Tide.fg
-                        elide: Text.ElideRight
-                        font { family: Tide.font; pixelSize: Tide.sizeSmall; weight: Font.Medium }
-                    }
-                }
-
-                MouseArea {
-                    anchors.fill: parent
+                MouseArea {                           // the whole card, header included
+                    anchors { fill: parent; leftMargin: -9; rightMargin: -9; topMargin: -root.labelSpace + 4; bottomMargin: -9 }
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                     property real startX: 0                    // press, in panel coordinates
@@ -551,7 +659,8 @@ ShellRoot {
                         if (m.button !== Qt.LeftButton) return;
                         const p = mapToItem(null, m.x, m.y);
                         startX = p.x; startY = p.y;
-                        thumb.pressX = m.x; thumb.pressY = m.y;
+                        const q = mapToItem(thumb, m.x, m.y);
+                        thumb.pressX = q.x; thumb.pressY = q.y;
                     }
                     onPositionChanged: (m) => {
                         if (!(m.buttons & Qt.LeftButton) || !root.spread || thumb.leaving) return;
