@@ -65,6 +65,28 @@ def read_procs():
     return procs
 
 
+def program(arg0):
+    """The program in argv[0]. Chromium apps rewrite their whole command line into argv[0]
+    ("/opt/google/chrome/chrome https://…"), so cut it at the longest prefix that is a file
+    (a path may itself contain spaces). Failing that, cut it before its first option."""
+    cut = arg0
+    while " " in cut and not os.path.exists(cut):
+        cut = cut.rsplit(" ", 1)[0]
+    return cut if os.path.exists(cut) else arg0.split(" --")[0]
+
+
+def appimage(pid):
+    """An AppImage's name from the file it was started from (WisprFlow.AppImage: WisprFlow)."""
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as f:
+            env = dict(e.split(b"=", 1) for e in f.read().split(b"\0") if b"=" in e)
+    except OSError:
+        return None
+    path = env.get(b"APPIMAGE", b"").decode(errors="replace")
+    name = os.path.basename(path)
+    return name[:-len(".AppImage")] if name.lower().endswith(".appimage") else name or None
+
+
 def proc_name(pid, comm):
     """The app's name: the program, or for an interpreter the script or module it runs."""
     try:
@@ -74,14 +96,17 @@ def proc_name(pid, comm):
         argv = []
     if not argv:
         return PRETTY.get(comm, comm)
-    exe = os.path.basename(argv[0].split(" --")[0])   # Chromium apps rewrite argv as one string
+    exe = os.path.basename(program(argv[0]))
     base = exe.rstrip("0123456789.")
     if base in INTERPRETERS and len(argv) > 1:
         if "-m" in argv[1:-1]:
             return argv[argv.index("-m") + 1]
         for a in argv[1:]:
             if not a.startswith("-"):
-                return os.path.basename(a)
+                name = os.path.basename(a)
+                if name == "AppRun":                   # an AppImage's launcher script
+                    name = appimage(pid) or name
+                return name
     return PRETTY.get(exe, exe or comm)
 
 
