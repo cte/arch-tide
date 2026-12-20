@@ -16,6 +16,7 @@
     "modules-right": [
         "group/apps",
         "group/system",
+        "custom/airplane",
         "battery",
         "custom/power"
     ],
@@ -74,6 +75,14 @@
         "tooltip-format-enumerate-connected": "{device_alias}",
         "tooltip-format-enumerate-connected-battery": "{device_alias}  {device_battery_percentage}%",
         "on-click": "overskride"
+    },
+    // Airplane mode: a plane only while every radio is off (F10 switches them all, with
+    // nothing on screen); notifies as it turns on and off. Click turns them back on.
+    "custom/airplane": {
+        "exec": "~/.config/waybar/scripts/airplane.sh",
+        "return-type": "json",
+        "restart-interval": 5,
+        "on-click": "rfkill unblock all"
     },
     "power-profiles-daemon": {
         "format": "{icon}",

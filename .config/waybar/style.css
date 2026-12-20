@@ -81,6 +81,9 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #power-profiles-daemon.performance { color: @warn; }
 #power-profiles-daemon.power-saver { color: @accent; }
 
+/* Airplane mode: shown only while it is on */
+#custom-airplane { font-size: 15px; padding: 0 7px; color: @warn; }
+
 /* Battery: icon only until low; a touch larger so the fill level reads */
 #battery { font-size: 15px; }
 #battery.charging, #battery.plugged { color: @accent; }
