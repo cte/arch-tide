@@ -48,7 +48,7 @@
     // (quickshell/tide/Glance.qml) writes the image and a file naming it plus the tooltip.
     "image#load": {
         "exec": "read -rd '' t < \"$XDG_RUNTIME_DIR/tide-load.txt\"; printf '%s' \"$t\"",
-        "size": 50,
+        "size": 58,
         "interval": 2,
         "on-click": "~/.config/waybar/scripts/glance.sh"
     },

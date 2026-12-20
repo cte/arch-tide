@@ -159,7 +159,7 @@ Scope {
     FileView { id: barTip; path: gl.runDir + "/tide-load.txt"; atomicWrites: true; preload: false; printErrors: false }
     property var barTracks: null            // the two tracks, drawn once
     function drawBar() {
-        const S = 2, w = 22 * S, gap = 6 * S, H = 14 * S, W = 2 * w + gap;
+        const S = 2, w = 26 * S, gap = 6 * S, H = 16 * S, W = 2 * w + gap;
         if (!barTracks) {
             barTracks = new Uint8Array(W * H * 4);
             paintTrack(barTracks, W, H, 0, w);
@@ -191,17 +191,18 @@ Scope {
             const edge = 0.10 * Math.min(1, Math.max(0, 1.1 - Math.abs(sd)));
             const fill = 0.05 * Math.min(1, Math.max(0, 0.5 - sd));
             let a = edge + fill * (1 - edge);
-            if (Y === H / 2 - 1 && X >= x0 + 4 && X < x0 + w - 4 && (X - x0 - 4) % 5 < 2) a = 0.13 + a * 0.87;
+            if (Y === H / 2 - 1 && X >= x0 + 5 && X < x0 + w - 5 && (X - x0 - 5) % 5 < 2) a = 0.13 + a * 0.87;
             if (a > 0) { const o = (Y * W + X) * 4; px[o] = r; px[o + 1] = g; px[o + 2] = b; px[o + 3] = Math.round(a * 255); }
         }
     }
-    // A line (1.3 px at 1x, round ends) over a fill that fades out downwards, newest
-    // sample at the right edge; 30 samples span the width, 0-100 %.
-    function paintSpark(px, W, H, v, x0, w, c) {
+    // A line (1.3 px at 1x, round ends) over a fill that fades out downwards, inset 2.5 px
+    // (at 1x) inside its track; newest sample at the right, 30 samples across, 0-100 %.
+    function paintSpark(px, W, H, v, track, tw, c) {
         if (v.length < 2) return;
-        const pad = 2.4, half = 1.3, step = w / 29, pts = [];
+        const inset = 5, x0 = track + inset, w = tw - 2 * inset, base = H - inset;
+        const half = 1.3, step = w / 29, pts = [];
         for (let i = 0; i < v.length; i++)
-            pts.push({ x: x0 + w - (v.length - 1 - i) * step, y: H - pad - (H - 2 * pad) * Math.min(100, Math.max(0, v[i])) / 100 });
+            pts.push({ x: x0 + w - (v.length - 1 - i) * step, y: base - (H - 2 * inset) * Math.min(100, Math.max(0, v[i])) / 100 });
         const r = Math.round(c.r * 255), g = Math.round(c.g * 255), b = Math.round(c.b * 255);
         const left = pts[0].x, right = pts[pts.length - 1].x;
         for (let X = Math.max(0, Math.floor(left - 2)); X < Math.min(W, Math.ceil(right + 2)); X++) {
@@ -222,7 +223,7 @@ Scope {
                     d = Math.min(d, Math.hypot(cx - a.x - t * dx, cy - a.y - t * dy));
                 }
                 const line = 0.85 * Math.min(1, Math.max(0, half + 0.5 - d));
-                const fill = cx >= left && cx <= right ? 0.35 * (1 - cy / H) * Math.min(1, Math.max(0, Y + 1 - yl)) : 0;
+                const fill = cx >= left && cx <= right && Y < base ? 0.35 * (1 - cy / H) * Math.min(1, Math.max(0, Y + 1 - yl)) : 0;
                 const alpha = line + fill * (1 - line);
                 if (alpha <= 0) continue;
                 over(px, (Y * W + X) * 4, r, g, b, alpha);
