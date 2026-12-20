@@ -77,7 +77,7 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 
 | Keys | Action |
 | --- | --- |
-| Super+Space | Command palette |
+| Super+Space | Command palette: apps, open windows, settings pages, a calculator (Enter copies the result) |
 | Alt+Tab (+Shift) | App switcher: next (previous) app, the Mac's Cmd+Tab |
 | …then W / Q | Close the selected window / all of its app's windows |
 | Alt+\` (+Shift) | Next (previous) window of the app you're in |

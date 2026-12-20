@@ -13,6 +13,9 @@
 // Running:     Enter on an app that already has a window switches to its most recent one,
 //              like Spotlight; Shift+Enter (or Shift+click) opens a new one.
 // Windows:     typing 2+ letters also lists open windows whose title or app matches.
+// More:        ... and apps the allowlist hides, dimmed, at the end.
+// Calculator:  arithmetic ("12*7%", "2^10", "sqrt(2)") shows its result first; Enter copies it.
+// Settings:    "wifi", "bluetooth", "sound", "power", "stay awake" open that quick-settings page.
 // Keys:        type to filter · Up/Down or Ctrl+P/N · Enter opens · Esc closes
 //
 // Clipboard history: Super+Shift+V (a "launcher\tclipboard" event) opens the palette on
@@ -114,7 +117,108 @@ ShellRoot {
           action: "clip" },
         { name: "Clear clipboard history", glyph: 0xE222, keywords: "clipboard clear wipe erase history",
           cmd: ["cliphist", "wipe"] },
+        // Settings: quick settings (tide), opened on the page
+        { name: "Wi-Fi",            glyph: 0xE1AE, keywords: "wifi wireless network internet settings", settings: true,
+          cmd: ["qs", "-c", "tide", "ipc", "call", "quick", "open", "wifi"] },
+        { name: "Bluetooth",        glyph: 0xE05C, keywords: "bluetooth devices headphones pair settings", settings: true,
+          cmd: ["qs", "-c", "tide", "ipc", "call", "quick", "open", "bt"] },
+        { name: "Sound",            glyph: 0xE1AB, keywords: "sound audio output speakers microphone input volume settings", settings: true,
+          cmd: ["qs", "-c", "tide", "ipc", "call", "quick", "open", "sound"] },
+        { name: "Power mode",       glyph: 0xE1BF, keywords: "power profile performance battery saver settings", settings: true,
+          cmd: ["qs", "-c", "tide", "ipc", "call", "quick", "open", "power"] },
+        { name: "Stay awake",       glyph: 0xE1E0, keywords: "stay awake caffeine keep awake idle inhibit settings", settings: true,
+          cmd: ["qs", "-c", "tide", "ipc", "call", "quick", "open", "awake"] },
+        { name: "Do not disturb",   glyph: 0xE05A, keywords: "do not disturb dnd focus quiet notifications settings", settings: true,
+          verb: "Toggle", cmd: ["qs", "-c", "tide", "ipc", "call", "notifications", "dnd"] },
     ]
+
+    // ---- apps the allowlist hides (sync-allowlist.py marks their hiding copies) -------------
+    property var hiddenIds: ({})
+    onHiddenIdsChanged: if (open) rebuild()
+    Process {
+        id: hiddenList
+        command: ["sh", "-c", 'grep -l "^X-Fuzzel-Allowlist=hidden" "$HOME"/.local/share/applications/*.desktop 2>/dev/null']
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const ids = {};
+                for (const f of text.split("\n")) {
+                    const m = f.match(/([^/]+)\.desktop$/);
+                    if (m) ids[m[1]] = true;
+                }
+                root.hiddenIds = ids;
+            }
+        }
+    }
+
+    // ---- calculator ----------------------------------------------------------------
+    // A small parser, not eval(): numbers, + - * / % ^ ( ), × ÷, "x" between numbers,
+    // a trailing % (12% = 0.12), and sqrt sin cos tan ln log abs round floor ceil, pi, e.
+    // Returns null for anything that isn't a whole expression with an operator or function.
+    function calc(src) {
+        const s = src.replace(/×/g, "*").replace(/÷/g, "/").replace(/(\d)\s*x\s*(?=[\d(.])/g, "$1*").replace(/,/g, "").toLowerCase();
+        if (!/\d/.test(s) || !/[-+*/^%()]|sqrt|sin|cos|tan|ln|log|abs|round|floor|ceil|pi/.test(s)) return null;
+        if (/^\s*[-+]?\s*[\d.]+\s*$/.test(s)) return null;           // a lone number
+        let i = 0, pct = false;          // pct: the last term was a bare percentage, like "15%"
+        const fns = { sqrt: Math.sqrt, sin: Math.sin, cos: Math.cos, tan: Math.tan, ln: Math.log,
+                      log: Math.log10, abs: Math.abs, round: Math.round, floor: Math.floor, ceil: Math.ceil };
+        const ws = () => { while (s[i] === " ") i++; };
+        const peek = () => { ws(); return s[i]; };
+        function primary() {
+            const c = peek();
+            if (c === "(") { i++; const v = expr(); if (peek() !== ")") throw 0; i++; return v; }
+            if (c === "-") { i++; return -power(); }
+            if (c === "+") { i++; return power(); }
+            const num = /^(\d+\.?\d*|\.\d+)(e[-+]?\d+)?/.exec(s.slice(i));
+            if (num) { i += num[0].length; return parseFloat(num[0]); }
+            const word = /^[a-z]+/.exec(s.slice(i));
+            if (!word) throw 0;
+            i += word[0].length;
+            if (word[0] === "pi") return Math.PI;
+            if (word[0] === "e") return Math.E;
+            if (!fns[word[0]]) throw 0;
+            return fns[word[0]](primary());
+        }
+        function postfix() {
+            let v = primary();
+            pct = false;
+            while (peek() === "%" && !/^\s*[\d(.]/.test(s.slice(i + 1))) { i++; v /= 100; pct = true; }
+            return v;
+        }
+        function power() {
+            const b = postfix();
+            if (peek() === "^") { i++; return Math.pow(b, power()); }
+            return b;
+        }
+        function term() {
+            let v = power();
+            let any = pct;                                        // a factor was a percentage
+            for (;;) {
+                const c = peek();
+                if (c !== "*" && c !== "/" && c !== "%" && c !== "(") { pct = any; return v; }
+                if (c === "*") { i++; v *= power(); }
+                else if (c === "/") { i++; v /= power(); }
+                else if (c === "%") { i++; v %= power(); }
+                else v *= power();                                // 2(3+4)
+                any = any || pct;
+            }
+        }
+        function expr() {
+            let v = term();
+            for (;;) {
+                const c = peek();
+                // 100 - 15% is 85, as on a calculator: a percentage is of what it's added to
+                if (c === "+") { i++; const t = term(); v += pct ? v * t : t; }
+                else if (c === "-") { i++; const t = term(); v -= pct ? v * t : t; }
+                else return v;
+            }
+        }
+        try {
+            const v = expr();
+            if (peek() !== undefined || !isFinite(v)) return null;
+            return Math.abs(v) >= 1e15 || (v !== 0 && Math.abs(v) < 1e-9) ? v.toExponential(6).replace(/\.?0+e/, "e")
+                 : String(parseFloat(v.toPrecision(12)));
+        } catch (e) { return null; }
+    }
 
     // ---- clipboard history (cliphist) ----------------------------------------------------
     readonly property string clipCache: home + "/.cache/quickshell/clipboard"
@@ -269,12 +373,17 @@ ShellRoot {
         }
         const wins = openWindows();
         const apps = [];
-        for (const e of DesktopEntries.applications.values) {
-            if (e.noDisplay) continue;
+        const more = [];
+        // The allowlist's hidden apps aren't in DesktopEntries.applications (it leaves out
+        // NoDisplay entries), but byId still finds them.
+        const hiddenEntries = q.length >= 2 ? Object.keys(root.hiddenIds).map(id => DesktopEntries.byId(id)).filter(e => e) : [];
+        for (const e of DesktopEntries.applications.values.concat(hiddenEntries)) {
+            const hidden = e.noDisplay;
+            if (hidden && root.hiddenIds[e.id] !== true) continue;          // hidden by its own app: stays hidden
             const key = "app:" + e.id;
             const s = q ? scoreFields(q, [e.name, e.genericName, (e.keywords || []).join(" "), e.id]) : 1;
-            if (s > 0) apps.push({ type: "app", key: key, name: e.name, entry: e, score: s, uses: launchCount(key),
-                                   windows: wins.filter(w => w.entry && w.entry.id === e.id) });
+            if (s > 0) (hidden ? more : apps).push({ type: "app", key: key, name: e.name, entry: e, score: s, uses: launchCount(key),
+                                   more: hidden, windows: wins.filter(w => w.entry && w.entry.id === e.id) });
         }
         const winHits = [];
         if (q.length >= 2) {
@@ -285,15 +394,24 @@ ShellRoot {
             winHits.sort((a, b) => (b.score - a.score) || (a.recent - b.recent));
             winHits.splice(6);
         }
-        const cmds = [];
+        const cmds = [], settings = [];
         for (const c of root.commands) {
+            if (c.settings && !q) continue;                       // only when searched for
             const key = "cmd:" + c.name;
             const s = q ? scoreFields(q, [c.name, c.keywords]) : 1;
-            if (s > 0) cmds.push({ type: "cmd", key: key, name: c.name, glyph: c.glyph, cmd: c.cmd, action: c.action, score: s, uses: launchCount(key) });
+            if (s > 0) (c.settings ? settings : cmds).push({ type: "cmd", key: key, name: c.name, glyph: c.glyph, cmd: c.cmd, action: c.action,
+                                     verb: c.verb || (c.settings ? "Open" : "Run"), tag: c.settings ? "Settings" : "Command",
+                                     score: s, uses: launchCount(key) });
         }
+        const result = q ? calc(q) : null;
+        const calcRows = result === null ? [] : [{ type: "cmd", key: "", name: "= " + result, value: result, glyph: 0xE1BC,
+                                                  action: "copy", verb: "Copy", tag: "Calculator", score: 1000, uses: 0 }];
         const order = (a, b) => (b.score - a.score) || (b.uses - a.uses) || a.name.localeCompare(b.name);
         apps.sort(order);
         cmds.sort(order);
+        settings.sort(order);
+        more.sort(order);
+        more.splice(5);
 
         const rows = [], sel = [];
         const add = (label, list) => {
@@ -304,10 +422,13 @@ ShellRoot {
         // Applications come first unless another section matches much better.
         const sections = [{ label: "Applications", list: apps, lead: 100 },
                           { label: "Windows", list: winHits, lead: 0 },
+                          { label: "Settings", list: settings, lead: 0 },
                           { label: "System", list: cmds, lead: 0 }];
         const top = sec => sec.list.length ? sec.list[0].score + sec.lead : -1;
         if (q) sections.sort((a, b) => top(b) - top(a));        // stable: ties keep this order
+        add("Calculator", calcRows);                             // a result always leads
         for (const sec of sections) add(sec.label, sec.list);
+        add("More", more);                                       // hidden apps always trail
         root.items = rows;
         root.selectable = sel;
         if (root.selected >= sel.length) root.selected = Math.max(0, sel.length - 1);
@@ -330,6 +451,7 @@ ShellRoot {
             close();
             return;
         }
+        if (item.action === "copy") { Quickshell.execDetached(["wl-copy", "--", item.value]); close(); return; }
         bumpCount(item.key);
         if (item.action === "clip") { showClipboard(); return; }
         if (item.type === "app") {
@@ -349,6 +471,7 @@ ShellRoot {
         // Re-apply the allowlist (hides non-listed apps); entries refresh on change.
         Quickshell.execDetached(["python3", "-I", home + "/.config/quickshell/launcher/sync-allowlist.py"]);
         markList.running = true;          // pick up marks added since the last open
+        hiddenList.running = true;        // and the apps the allowlist hides
         Hyprland.refreshToplevels();      // fresh classes and focus order for running apps
         refreshed.restart();
         query = "";
@@ -529,9 +652,10 @@ ShellRoot {
                                     font { family: root.font; pixelSize: 11; letterSpacing: 0.2 }
                                 }
 
-                                // result row
+                                // result row (an app the allowlist hides is dimmed)
                                 Rectangle {
                                     visible: !row.isHeader
+                                    opacity: row.modelData.more && !row.isSel ? 0.55 : 1
                                     anchors.fill: parent
                                     radius: Tide.radiusRow
                                     color: row.isSel ? root.sel : "transparent"
@@ -580,10 +704,10 @@ ShellRoot {
                                         id: kind
                                         anchors { right: parent.right; rightMargin: Tide.inset; verticalCenter: parent.verticalCenter }
                                         readonly property bool running: row.modelData.type === "app" && row.modelData.windows.length > 0
-                                        text: row.modelData.type === "app" ? (row.isSel ? (running ? "Switch to" : "Open") : (running ? "Running" : "Application"))
+                                        text: row.modelData.type === "app" ? (row.isSel ? (running ? "Switch to" : "Open") : (running ? "Running" : row.modelData.more ? "Not in your list" : "Application"))
                                             : row.modelData.type === "win" ? (row.isSel ? "Switch to" : row.modelData.app + " · " + row.modelData.ws)
                                             : row.modelData.type === "clip" ? (row.isSel ? "Copy" : (row.modelData.info || ""))
-                                            : (row.isSel ? "Run" : "Command")
+                                            : (row.isSel ? (row.modelData.verb || "Run") : (row.modelData.tag || "Command"))
                                         color: root.faint
                                         font { family: root.font; pixelSize: 11 }
                                     }
@@ -670,7 +794,7 @@ ShellRoot {
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.current && root.current.type === "cmd" ? "Run"
+                        text: root.current && root.current.type === "cmd" ? (root.current.verb || "Run")
                             : root.mode === "clip" ? "Copy"
                             : root.currentRunning || (root.current && root.current.type === "win") ? "Switch to" : "Open"
                         color: root.dim; font { family: root.font; pixelSize: 12 }
