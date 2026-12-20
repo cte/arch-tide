@@ -10,7 +10,7 @@ local M = {}
 
 M.CLASS = "tide.dropdown"   -- Ghostty's --class: its own app ID, so rules can find it
 
-function M.setup(mainMod, tide)
+function M.setup(mainMod)
     -- Showing the workspace while it is empty starts the terminal on it
     hl.workspace_rule({
         workspace        = "special:dropdown",
@@ -30,8 +30,13 @@ function M.setup(mainMod, tide)
 
     -- Slide down from the bar while fading in (and back up while fading out). The distance is
     -- a share of the screen height; negative makes it come from above, positive from below.
-    hl.animation({ leaf = "specialWorkspace", enabled = true, speed = tide.normal_ms / 100,
-                   bezier = "tide", style = "slidefadevert -20%" })
+    -- Speed is in tenths of a second: 4.5 in (a soft ease-out, so the motion stays visible
+    -- instead of finishing in the first few frames), 3 out (eases in and out).
+    hl.curve("dropdown", { type = "bezier", points = { {0.33, 1}, {0.68, 1} } })   -- ease-out cubic
+    hl.animation({ leaf = "specialWorkspaceIn",  enabled = true, speed = 4.5,
+                   bezier = "dropdown",       style = "slidefadevert -20%" })
+    hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 3,
+                   bezier = "easeInOutCubic", style = "slidefadevert -20%" })
 
     hl.bind(mainMod .. " + grave", hl.dsp.workspace.toggle_special("dropdown"))
 end

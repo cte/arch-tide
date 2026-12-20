@@ -455,7 +455,7 @@ hl.bind(mainMod .. " + CTRL + right", hl.dsp.exec_cmd(wallpaper .. " next"))
 require("appswitch").setup()
 
 -- Drop-down terminal on Super+`, see dropdown.lua
-require("dropdown").setup(mainMod, tide)
+require("dropdown").setup(mainMod)
 
 -- Requires playerctl
 hl.bind("XF86AudioNext",  hl.dsp.exec_cmd("playerctl next"),       { locked = true })
