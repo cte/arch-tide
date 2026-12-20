@@ -53,6 +53,21 @@ def main():
     c, a, r, s, ft, m, term, cur, sh = (t[k] for k in ("color", "alpha", "radius", "space", "font", "motion", "terminal", "cursor", "shade"))
     os.makedirs(GEN, exist_ok=True)
 
+    # Accessibility: adjusts the tokens themselves, so every app follows
+    acc = t.get("accessibility", {})
+    if acc.get("high_contrast"):
+        for k, v in {"glass": 0.86, "bar": 0.82, "edge": 0.5, "hilite": 0.24, "soft": 0.95,
+                     "dim": 0.82, "faint": 0.62, "control": 0.18, "border_inactive": 0.35}.items():
+            a[k] = max(a[k], v)
+    scale = float(acc.get("text_scale", 1.0))
+    if scale != 1.0:
+        for k in ("size", "size_small", "size_title", "mono_size"):
+            ft[k] = round(ft[k] * scale)
+        s["row_height"] = round(s["row_height"] * scale)
+    reduce_motion = bool(acc.get("reduce_motion"))
+    if reduce_motion:
+        m.update(fast=0, normal=0, slow=0)
+
     # Derived colours every app shares
     d = {
         "glass":  (c["base"], a["glass"]),
@@ -168,6 +183,7 @@ return {{
     slow_ms         = {m['slow']},
     cursor_theme    = "{cur['theme']}",
     cursor_size     = {cur['size']},
+    reduce_motion   = {"true" if reduce_motion else "false"},
 }}
 """)
 
@@ -220,6 +236,8 @@ Singleton {{
     # ---- Cursor, for apps that don't read Hyprland's environment
     run("gsettings", "set", "org.gnome.desktop.interface", "cursor-theme", cur["theme"])
     run("gsettings", "set", "org.gnome.desktop.interface", "cursor-size", str(cur["size"]))
+    run("gsettings", "set", "org.gnome.desktop.interface", "text-scaling-factor", f"{scale:g}")
+    run("gsettings", "set", "org.gnome.desktop.interface", "enable-animations", "false" if reduce_motion else "true")
     icons = os.path.expanduser("~/.icons/default")
     os.makedirs(icons, exist_ok=True)
     with open(os.path.join(icons, "index.theme"), "w", encoding="utf-8") as f:

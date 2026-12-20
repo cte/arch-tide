@@ -93,6 +93,7 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Super+F / V | Fullscreen / float (a window that starts floating is centred) |
 | Super+Shift+F / Shift+C | Maximize, keeping the bar / centre a floating window |
 | Super+R | Resize with arrows or H/J/K/L (+Shift: bigger steps), Enter or Esc ends it |
+| Super+= / Super+- (Shift+-: reset) | Zoom the screen in / out around the pointer |
 | Super+T / P | Flip the split / pseudotile |
 | Super+Escape | Lock |
 | Super+1…0 (+Shift) | Go to workspace (move window there) |

@@ -194,7 +194,7 @@ hl.config({
     },
 
     animations = {
-        enabled = true,
+        enabled = not tide.reduce_motion,   -- tide.toml [accessibility]
     },
 })
 
@@ -373,6 +373,16 @@ hl.bind(mainMod .. " + V", function()
     local w = hl.get_active_window()
     if w and w.floating then hl.dispatch(hl.dsp.window.center()) end
 end)
+-- Screen zoom (around the pointer): Super+= in, Super+- out, Super+Shift+- back to normal
+local zoom = 1
+local function setZoom(z)
+    zoom = math.max(1, math.min(z, 10))
+    if zoom < 1.05 then zoom = 1 end
+    hl.config({ cursor = { zoom_factor = zoom } })
+end
+hl.bind(mainMod .. " + equal",         function() setZoom(zoom * 1.4) end, { repeating = true })
+hl.bind(mainMod .. " + minus",         function() setZoom(zoom / 1.4) end, { repeating = true })
+hl.bind(mainMod .. " + SHIFT + minus", function() setZoom(1) end)
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.window.center())                                   -- centre a floating window
 hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))  -- maximize, bar stays
 -- Resize from the keyboard: Super+R, then arrows or H/J/K/L (Shift: bigger steps); Enter or Esc ends it
