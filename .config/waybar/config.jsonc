@@ -11,7 +11,8 @@
         "hyprland/workspaces"
     ],
     "modules-center": [
-        "custom/clock"
+        "custom/clock",
+        "image#load"
     ],
     "modules-right": [
         "group/apps",
@@ -39,6 +40,15 @@
         "exec": "~/.config/waybar/scripts/clock.py",
         "return-type": "json",
         "restart-interval": 5,
+        "tooltip": false,
+        "on-click": "~/.config/waybar/scripts/glance.sh"
+    },
+    // CPU and memory over the last minute, as two sparklines. The glance panel's sampler
+    // (quickshell/tide/Glance.qml) writes this PNG every 2 s; click for the full panel.
+    "image#load": {
+        "path": "$XDG_RUNTIME_DIR/tide-load.png",
+        "size": 50,
+        "interval": 2,
         "tooltip": false,
         "on-click": "~/.config/waybar/scripts/glance.sh"
     },

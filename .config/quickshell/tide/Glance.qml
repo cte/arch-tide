@@ -16,6 +16,7 @@ import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import "png.js" as Png
 import Quickshell.Wayland
 
 Scope {
@@ -84,9 +85,12 @@ Scope {
     property var lastNet: null
     property var rxHist: []                 // the last 30 samples (a minute)
     property var txHist: []
+    property var cpuHist: []                // also the last minute, for the bar's sparklines
+    property var memHist: []
 
-    // Sampled all the time (a few small /proc reads every 2 s), so the network line has
-    // its last minute ready when the panel opens; disk and uptime only while open.
+    // Sampled all the time (a few small /proc reads every 2 s): the bar's sparklines use
+    // them, and the network line has its last minute ready when the panel opens. Disk
+    // and uptime only while open.
     function readStats() {
         stat.reload(); meminfo.reload(); netdev.reload();
         if (gpuPath) gpuFile.reload();
@@ -99,8 +103,10 @@ Scope {
         onLoaded: {
             const f = text().split("\n")[0].trim().split(/\s+/).slice(1).map(Number);
             const idle = f[3] + (f[4] || 0), total = f.reduce((a, b) => a + b, 0);
-            if (gl.lastCpu && total > gl.lastCpu.total)
+            if (gl.lastCpu && total > gl.lastCpu.total) {
                 gl.cpu = 100 * (1 - (idle - gl.lastCpu.idle) / (total - gl.lastCpu.total));
+                gl.cpuHist = gl.cpuHist.concat([gl.cpu]).slice(-30);
+            }
             gl.lastCpu = { idle: idle, total: total };
         }
     }
@@ -109,7 +115,11 @@ Scope {
         onLoaded: {
             const m = {};
             for (const l of text().split("\n")) { const p = l.split(/:\s+/); if (p.length > 1) m[p[0]] = parseInt(p[1]); }
-            if (m.MemTotal) gl.mem = 100 * (1 - m.MemAvailable / m.MemTotal);
+            if (m.MemTotal) {
+                gl.mem = 100 * (1 - m.MemAvailable / m.MemTotal);
+                gl.memHist = gl.memHist.concat([gl.mem]).slice(-30);
+            }
+            gl.drawBar();
         }
     }
     FileView { id: up; path: "/proc/uptime"; onLoaded: gl.uptime = parseFloat(text()) }
@@ -138,6 +148,52 @@ Scope {
         running: true
         command: ["sh", "-c", "ls /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null | head -1"]
         stdout: StdioCollector { onStreamFinished: gl.gpuPath = text.trim() }
+    }
+    // The bar's load indicator: CPU and memory sparklines beside the clock. Drawn here at
+    // 2x into a small PNG (png.js) that Waybar's image module (image#load) reloads every
+    // 2 s. It lives in the runtime dir (tmpfs), so the rewrite costs no disk.
+    FileView { id: barFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/tide-load.png"; atomicWrites: true; preload: false; printErrors: false }
+    function drawBar() {
+        const S = 2, w = 22 * S, gap = 6 * S, H = 14 * S, W = 2 * w + gap;
+        const px = new Uint8Array(W * H * 4);
+        paintSpark(px, W, H, cpuHist, 0, w, cpu > 85 ? Tide.warn : Tide.accent);
+        paintSpark(px, W, H, memHist, w + gap, w, mem > 90 ? Tide.warn : Tide.ok);
+        barFile.setData(Png.encode(W, H, px));
+    }
+    // A line (1.3 px at 1x, round ends) over a fill that fades out downwards, newest
+    // sample at the right edge; 30 samples span the width, 0-100 %.
+    function paintSpark(px, W, H, v, x0, w, c) {
+        if (v.length < 2) return;
+        const pad = 2.4, half = 1.3, step = w / 29, pts = [];
+        for (let i = 0; i < v.length; i++)
+            pts.push({ x: x0 + w - (v.length - 1 - i) * step, y: H - pad - (H - 2 * pad) * Math.min(100, Math.max(0, v[i])) / 100 });
+        const r = Math.round(c.r * 255), g = Math.round(c.g * 255), b = Math.round(c.b * 255);
+        const left = pts[0].x, right = pts[pts.length - 1].x;
+        for (let X = Math.max(0, Math.floor(left - 2)); X < Math.min(W, Math.ceil(right + 2)); X++) {
+            const cx = X + 0.5;
+            let k = 0;                              // the segment under this column
+            while (k < pts.length - 2 && pts[k + 1].x < cx) k++;
+            const s0 = pts[k], s1 = pts[k + 1];
+            const yl = s0.y + (s1.y - s0.y) * Math.min(1, Math.max(0, (cx - s0.x) / (s1.x - s0.x)));
+            const j0 = Math.max(0, k - 2), j1 = Math.min(pts.length - 1, k + 3);
+            let top = H, bottom = 0;                // rows the nearby segments reach
+            for (let j = j0; j <= j1; j++) { top = Math.min(top, pts[j].y); bottom = Math.max(bottom, pts[j].y); }
+            for (let Y = Math.max(0, Math.floor(top - 2)); Y < H; Y++) {
+                const cy = Y + 0.5;
+                let d = 99;                         // distance to the line, nearby segments only
+                if (cy < bottom + 2) for (let j = j0; j < j1; j++) {
+                    const a = pts[j], e = pts[j + 1], dx = e.x - a.x, dy = e.y - a.y;
+                    const t = Math.min(1, Math.max(0, ((cx - a.x) * dx + (cy - a.y) * dy) / (dx * dx + dy * dy)));
+                    d = Math.min(d, Math.hypot(cx - a.x - t * dx, cy - a.y - t * dy));
+                }
+                const line = 0.85 * Math.min(1, Math.max(0, half + 0.5 - d));
+                const fill = cx >= left && cx <= right ? 0.35 * (1 - cy / H) * Math.min(1, Math.max(0, Y + 1 - yl)) : 0;
+                const alpha = line + fill * (1 - line);
+                if (alpha <= 0) continue;
+                const o = (Y * W + X) * 4;
+                px[o] = r; px[o + 1] = g; px[o + 2] = b; px[o + 3] = Math.round(alpha * 255);
+            }
+        }
     }
     function rate(b) {
         if (b < 1000) return Math.round(b) + " B/s";
