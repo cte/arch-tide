@@ -39,7 +39,7 @@ Scope {
     readonly property int gap: 8
 
     // Lucide glyphs (ttf-lucide-font; lucide.dev/icons)
-    readonly property var ic: ({ "sunset": 0xE17A, "wifi": 0xE1AE, "wifi-off": 0xE1AF, "wifi-low": 0xE5F8, "wifi-high": 0xE5F7,
+    readonly property var ic: ({ "sunset": 0xE17A, "audio-lines": 0xE55A, "wifi": 0xE1AE, "wifi-off": 0xE1AF, "wifi-low": 0xE5F8, "wifi-high": 0xE5F7,
         "bluetooth": 0xE05C, "bluetooth-off": 0xE1B9, "bluetooth-connected": 0xE1B8, "coffee": 0xE096,
         "gauge": 0xE1BF, "zap": 0xE1B4, "leaf": 0xE2DE, "send": 0xE152, "bell": 0xE059, "bell-off": 0xE05A,
         "volume-x": 0xE1AC, "volume": 0xE1A9, "volume-1": 0xE1AA, "volume-2": 0xE1AB, "sun": 0xE178,
@@ -298,7 +298,14 @@ Scope {
     // ---- volume and output -----------------------------------------------------------
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var sinks: Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio)
-    PwObjectTracker { objects: [qs.sink, qs.source].concat(qs.sinks, qs.sources) }
+    PwObjectTracker { objects: [qs.sink, qs.source].concat(qs.sinks, qs.sources, qs.appStreams) }
+    // Apps playing sound, for the Sound page's mixer (each app's own volume)
+    // (Quickshell counts a playback stream as a sink: it takes audio, from its app)
+    readonly property var appStreams: Pipewire.nodes.values.filter(n => n.isStream && n.isSink && n.audio)
+    function appName(n) {
+        const p = n.properties || {};
+        return p["application.name"] || n.description || n.nickname || n.name || "App";
+    }
     readonly property real volume: sink && sink.audio ? sink.audio.volume : 0
     readonly property bool muted: sink && sink.audio ? sink.audio.muted : false
     function sinkName(n) { return n.description || n.nickname || n.name; }
@@ -983,6 +990,27 @@ Scope {
                                 active: qs.sink === modelData
                                 trailing: qs.sink === modelData ? "check" : ""
                                 onClicked: Pipewire.preferredDefaultAudioSink = modelData
+                            }
+                        }
+                        Divider { visible: qs.appStreams.length > 0 }
+                        Label { visible: qs.appStreams.length > 0; x: 10; height: 24; verticalAlignment: Text.AlignVCenter
+                                text: "APPS"; color: Tide.dim; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.6 }
+                        Repeater {       // the mixer: each app's own volume; its icon mutes the app
+                            model: qs.appStreams
+                            delegate: Column {
+                                required property var modelData
+                                x: 10; width: parent.width - 20; spacing: 4
+                                Label { width: parent.width; text: qs.appName(modelData); elide: Text.ElideRight
+                                        color: Tide.soft; font.pixelSize: Tide.sizeSmall }
+                                Slider {
+                                    width: parent.width
+                                    icon: "audio-lines"
+                                    value: modelData.audio ? modelData.audio.volume : 0
+                                    dim: modelData.audio ? modelData.audio.muted : false
+                                    onMoved: (v) => { if (modelData.audio) { modelData.audio.volume = v; if (v > 0) modelData.audio.muted = false; } }
+                                    onIconClicked: if (modelData.audio) modelData.audio.muted = !modelData.audio.muted
+                                }
+                                Item { width: 1; height: 4 }
                             }
                         }
                         Divider { visible: qs.sources.length > 0 }

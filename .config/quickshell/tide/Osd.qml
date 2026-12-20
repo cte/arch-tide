@@ -6,11 +6,14 @@
 //   Output device:    names the new default output when it changes (headphones, Bluetooth).
 //   Brightness:       Hyprland's brightness keys send an "osd\tbrightness" custom event
 //                     after changing it; this reads the level back with brightnessctl.
+//   Media keys:       play/pause, next and previous send "osd\tmedia\t<play|next|previous>"
+//                     after playerctl acts; the pill shows the track that's now on.
 
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 
@@ -22,7 +25,8 @@ Scope {
     readonly property int pillHeight: 44
     readonly property int topGap: 8           // below the bar, like notifications
 
-    property string kind: "volume"            // volume | brightness | mic | output
+    property string kind: "volume"            // volume | brightness | mic | output | media
+    property string mediaWhat: "play"         // the media key pressed: play | next | previous
     property string label: ""                 // the output's name
     property real   level: 0                  // 0..1
     property bool   muted: false
@@ -79,10 +83,28 @@ Scope {
             if (event.name !== "custom") return;
             const f = event.data.trim().split("\t");
             if (f[0] === "osd" && f[1] === "brightness") readBrightness.running = true;
+            if (f[0] === "osd" && f[1] === "media") { osd.mediaWhat = f[2] || "play"; mediaRead.restart(); }
+        }
+    }
+
+    // The player the keys went to: playerctl picks a playing one first, as here
+    readonly property var player: {
+        const ps = Mpris.players.values.filter(p => p.trackTitle);
+        return ps.find(p => p.isPlaying) || ps[0] || null;
+    }
+    Timer {          // give the player a moment to switch track or state
+        id: mediaRead
+        interval: 300
+        onTriggered: {
+            const p = osd.player;
+            if (!p) return;
+            osd.label = p.trackTitle + (p.trackArtist ? " · " + p.trackArtist : "");
+            osd.show("media", 1, !p.isPlaying);
         }
     }
 
     function glyph() {
+        if (kind === "media") return mediaWhat === "next" ? 0xE160 : mediaWhat === "previous" ? 0xE15F : muted ? 0xE12E : 0xE13C;
         if (kind === "mic") return muted ? 0xE119 : 0xE118;
         if (kind === "output") return /bluez|headphone|headset/i.test(osd.sink ? osd.sink.name + osd.label : osd.label) ? 0xE0F1 : 0xE166;
         if (kind === "brightness") return level < 0.34 ? 0xE299 : level < 0.67 ? 0xE2B1 : 0xE178;
@@ -100,7 +122,7 @@ Scope {
         }
         anchors { top: true }                              // centred under the clock
         margins { top: osd.topGap }
-        implicitWidth: osd.pillWidth
+        implicitWidth: osd.kind === "media" ? 340 : osd.pillWidth
         implicitHeight: osd.pillHeight
         exclusionMode: ExclusionMode.Normal                // below the bar, not over it
         color: "transparent"
@@ -129,7 +151,7 @@ Scope {
             // Level bar (the mic just shows on/off, so it gets a label instead)
             Rectangle {
                 id: track
-                visible: osd.kind !== "mic" && osd.kind !== "output"
+                visible: osd.kind !== "mic" && osd.kind !== "output" && osd.kind !== "media"
                 anchors { left: icon.right; leftMargin: 14; right: value.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
                 height: 6
                 radius: 3
@@ -145,7 +167,7 @@ Scope {
             }
             Item {
                 id: value
-                visible: osd.kind !== "mic" && osd.kind !== "output"
+                visible: osd.kind !== "mic" && osd.kind !== "output" && osd.kind !== "media"
                 anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
                 width: Math.max(30, valueText.implicitWidth)          // room for "100"
                 height: valueText.implicitHeight
@@ -158,11 +180,11 @@ Scope {
                 }
             }
             Text {
-                visible: osd.kind === "mic" || osd.kind === "output"
+                visible: osd.kind === "mic" || osd.kind === "output" || osd.kind === "media"
                 anchors { left: icon.right; leftMargin: 14; right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
                 elide: Text.ElideRight
-                text: osd.kind === "output" ? osd.label : osd.muted ? "Microphone off" : "Microphone on"
-                color: osd.muted ? Tide.soft : Tide.fg
+                text: osd.kind === "output" || osd.kind === "media" ? osd.label : osd.muted ? "Microphone off" : "Microphone on"
+                color: osd.muted && osd.kind !== "media" ? Tide.soft : Tide.fg
                 font { family: Tide.font; pixelSize: Tide.size; weight: Font.Medium }
             }
         }

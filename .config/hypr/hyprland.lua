@@ -499,6 +499,11 @@ local function brightness(step)
 end
 hl.bind("XF86MonBrightnessUp",   brightness("5%+"), { locked = true, repeating = true })
 hl.bind("XF86MonBrightnessDown", brightness("5%-"), { locked = true, repeating = true })
+-- With Shift: 1% steps, for fine adjustment
+hl.bind("SHIFT + XF86MonBrightnessUp",   brightness("1%+"), { locked = true, repeating = true })
+hl.bind("SHIFT + XF86MonBrightnessDown", brightness("1%-"), { locked = true, repeating = true })
+hl.bind("SHIFT + XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 1%+"), { locked = true, repeating = true })
+hl.bind("SHIFT + XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 1%-"),      { locked = true, repeating = true })
 
 -- Screenshots (hyprshot): saved to ~/Pictures/Screenshots and copied to the clipboard
 -- Screenshots are saved and copied; the notification offers Open, Annotate, Show in Files, Delete
@@ -529,10 +534,14 @@ require("appswitch").setup()
 require("dropdown").setup(mainMod)
 
 -- Requires playerctl
-hl.bind("XF86AudioNext",  hl.dsp.exec_cmd("playerctl next"),       { locked = true })
-hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
-hl.bind("XF86AudioPlay",  hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
-hl.bind("XF86AudioPrev",  hl.dsp.exec_cmd("playerctl previous"),   { locked = true })
+-- Media keys; then the pop-up shows the track that's on (quickshell/tide/Osd.qml)
+local function media(cmd, what)
+    return hl.dsp.exec_cmd("playerctl " .. cmd .. " && hyprctl dispatch 'hl.dsp.event(\"osd\\tmedia\\t" .. what .. "\")'")
+end
+hl.bind("XF86AudioNext",  media("next", "next"),         { locked = true })
+hl.bind("XF86AudioPause", media("play-pause", "play"),   { locked = true })
+hl.bind("XF86AudioPlay",  media("play-pause", "play"),   { locked = true })
+hl.bind("XF86AudioPrev",  media("previous", "previous"), { locked = true })
 
 
 --------------------------------
