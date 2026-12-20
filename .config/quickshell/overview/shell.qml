@@ -39,23 +39,61 @@ ShellRoot {
     readonly property int    labelSpace:  46      // the card header above each window
     readonly property real   maxScale:    0.8     // windows always shrink a little
     readonly property int    radius:      14      // Hyprland's window rounding (tide.rounding)
+    // Hyprland's own window decoration (hyprland.lua), drawn on the pictures while they sit
+    // where the windows are, so the frame Mission Control appears on matches the desktop.
+    readonly property color  borderActive:   Qt.rgba(111/255, 211/255, 238/255, 0x99/255)
+    readonly property color  borderInactive: Qt.rgba(111/255, 211/255, 238/255, 0x1f/255)
+    readonly property real   shadowActive:   0x38/255
+    readonly property real   shadowInactive: 0x1a/255
+    readonly property int    shadowRange:    22
+    readonly property int    shadowOffset:   2
     readonly property int    dragWidth:   200     // a window being dragged shrinks to this
     readonly property int    duration:    Tide.slow
     readonly property var    curve:       Tide.curve
 
 
-    // the wallpaper, for the workspace miniatures (awww says what it is showing)
+    // the wallpaper, for the backdrop and the workspace miniatures (awww says what it is
+    // showing). It changes during the day: awww notes each new one in its cache
+    // (~/.cache/awww/<version>/<output>), so watching that loads it straight away, while
+    // Mission Control is hidden; each open asks again too, in case.
     property string wallpaper: ""
+    property bool wallKnown: false           // awww has answered since the last open
+    property string wallCache: ""
     Process {
         id: wallQuery
-        command: ["sh", "-c", "awww query 2>&1"]
+        command: ["sh", "-c", "awww query 2>&1; ls -d \"$HOME\"/.cache/awww/*/ 2>/dev/null | tail -n 1"]
         running: true
         stdout: StdioCollector {
             onStreamFinished: {
                 const m = text.match(/image: (.+)$/m);
                 if (m) root.wallpaper = "file://" + m[1].trim();
+                const c = text.match(/^(\/.+\/awww\/[^\/]+)\/$/m);
+                if (c) root.wallCache = c[1];
+                root.wallKnown = true;
             }
         }
+    }
+    FileView {
+        path: root.wallCache && root.monitor ? root.wallCache + "/" + root.monitor.name : ""
+        watchChanges: true
+        onFileChanged: wallQuery.running = true
+    }
+    // The backdrop keeps two copies: a new wallpaper loads behind the one showing (decoding
+    // one takes 300 ms or more) and takes its place once it is in, so it is never blank.
+    property var wallSlots: ["", ""]
+    property int wallFront: 0
+    property string wallBad: ""               // one that would not load: don't wait for it
+    onWallpaperChanged: {
+        const back = 1 - wallFront, slots = wallSlots.slice();
+        slots[back] = slots[wallFront] === wallpaper ? "" : wallpaper;
+        wallSlots = slots;
+    }
+    function wallLoaded(i) {
+        if (i === wallFront || wallSlots[i] !== wallpaper) return;
+        const slots = wallSlots.slice();
+        slots[wallFront] = "";                // let the old one go
+        wallFront = i;
+        wallSlots = slots;
     }
     readonly property string home:  Quickshell.env("HOME")
     readonly property string marks: home + "/.config/tide/marks"
@@ -222,6 +260,8 @@ ShellRoot {
         Hyprland.refreshToplevels();          // fresh positions for the glide out
         Hyprland.refreshMonitors();
         markList.running = true;
+        wallKnown = false;
+        wallQuery.running = true;
         shownWs = activeWs;
         filter = "";
         dropWs = -1;
@@ -232,9 +272,12 @@ ShellRoot {
         open = true;                          // pictures start, still out of sight
         revealWait.start();
     }
-    // Raise it once every window's picture is in (or after 150 ms, whatever is missing): its
-    // first frame on top is then exactly the desktop, and the glide starts a frame later.
+    // Raise it once every window's picture is in and the wallpaper is the one awww is showing
+    // (or after 150 ms, whatever is missing; 400 ms while a new wallpaper loads): its first
+    // frame on top is then exactly the desktop, and the glide starts a frame later.
     property int revealTicks: 0
+    readonly property bool wallLoading: !wallKnown || wallSmall.status === Image.Loading
+                                        || (wallSlots[wallFront] !== wallpaper && wallpaper !== wallBad)
     Timer {
         id: revealWait
         interval: 8
@@ -246,7 +289,9 @@ ShellRoot {
                 const t = thumbs.itemAt(i);
                 if (t && t.slot >= 0 && !t.pictured) ready = false;
             }
-            if (ready || ++root.revealTicks > 18) {
+            if (root.wallLoading) ready = false;
+            ++root.revealTicks;
+            if (ready || root.revealTicks > (root.wallLoading ? 50 : 18)) {
                 stop();
                 root.revealed = true;
                 startSpread.restart();
@@ -278,7 +323,6 @@ ShellRoot {
         interval: root.duration
         onTriggered: {
             root.revealed = false; root.open = false; root.animate = false;
-            wallQuery.running = true;         // a new wallpaper loads now, while hidden, not as it opens
         }
     }
     function toggle() { open ? close("") : show(); }
@@ -395,14 +439,23 @@ ShellRoot {
         Item {
             id: backdrop
             anchors.fill: parent
-            // Decoded once, at the monitor's size, and kept.
-            Image {
-                x: -root.resL; y: -root.resT
-                width: root.monW; height: root.monH
-                source: root.wallpaper
-                sourceSize { width: root.monPxW; height: root.monPxH }
-                fillMode: Image.PreserveAspectCrop
-                asynchronous: true
+            // Decoded once, at the monitor's size, and kept (two of them: see wallSlots).
+            Repeater {
+                model: 2
+                delegate: Image {
+                    required property int index
+                    x: -root.resL; y: -root.resT
+                    width: root.monW; height: root.monH
+                    visible: index === root.wallFront
+                    source: root.wallSlots[index]
+                    sourceSize { width: root.monPxW; height: root.monPxH }
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                    onStatusChanged: {
+                        if (status === Image.Ready) root.wallLoaded(index);
+                        else if (status === Image.Error) root.wallBad = root.wallSlots[index];
+                    }
+                }
             }
             Item {
                 anchors.fill: parent
@@ -416,6 +469,7 @@ ShellRoot {
                     source: root.wallpaper
                     sourceSize.width: 720
                     fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
                     visible: false
                 }
                 MultiEffect {
@@ -613,6 +667,43 @@ ShellRoot {
             font { family: Tide.font; pixelSize: Tide.sizeTitle }
         }
 
+        // -- Hyprland's window shadow, as a stretchable picture: drawn once here, pixel by pixel,
+        // the way Hyprland draws it (falling off as the cube of the distance from the border,
+        // nudged down, and not under the window itself). Laid out around a small box:
+        // the border box (B) is 34 x 38, the shadow reaches 22 beyond it; 78 x 82 in all.
+        property string shadowUrl: ""
+        readonly property var shadowCuts: ({ w: 78, h: 82, l: 38, r: 38, t: 38, b: 42 })
+        Canvas {
+            id: shadowMaker
+            width: 78; height: 82
+            opacity: 0
+            visible: panel.shadowUrl === ""
+            onPaint: {
+                // in half points, one fill per pixel (putImageData leaves a Canvas blank here)
+                const ctx = getContext("2d");
+                const k = 2, W = width * k, H = height * k;
+                const L = root.shadowRange, off = root.shadowOffset, R = root.radius + 1;
+                const Sx = 34, Sy = 38;
+                // signed distance to a rounded box
+                function sdf(x, y, x0, y0, x1, y1, r) {
+                    const qx = Math.abs(x - (x0 + x1) / 2) - ((x1 - x0) / 2 - r);
+                    const qy = Math.abs(y - (y0 + y1) / 2) - ((y1 - y0) / 2 - r);
+                    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+                }
+                for (let py = 0; py < H; py++) for (let px = 0; px < W; px++) {
+                    const x = (px + 0.5) / k - L, y = (py + 0.5) / k - L + off;    // from B's corner
+                    const ds = sdf(x, y, 0, off, Sx, Sy + off, R);
+                    let a = ds <= 0 ? 1 : Math.pow(Math.max(0, 1 - ds / L), 3);
+                    const dw = sdf(x, y, 1, 1, Sx - 1, Sy - 1, R - 1);           // the window
+                    a *= Math.min(1, Math.max(0, dw * k + 0.5));
+                    if (a <= 0) continue;
+                    ctx.fillStyle = Qt.rgba(0, 0, 0, Math.round(255 * a) / 255);
+                    ctx.fillRect(px / k, py / k, 1 / k, 1 / k);
+                }
+                panel.shadowUrl = toDataURL("image/png");
+            }
+        }
+
         // -- windows. One delegate per Hyprland window (shown only for the active workspace),
         // so a thumbnail keeps its picture and glides when the grid changes around it.
         Repeater {
@@ -629,6 +720,9 @@ ShellRoot {
                 readonly property bool isSel: root.spread && slot === root.selected && matched
                 readonly property bool matched: root.matches(win)
                 readonly property bool atHome: !root.spread
+                // (Quickshell learns the active window from Hyprland's events: none yet, ask the list)
+                readonly property bool focused: Hyprland.activeToplevel ? Hyprland.activeToplevel === modelData
+                                                : !!(modelData.lastIpcObject && modelData.lastIpcObject.focusHistoryID === 0)
 
                 // dragging onto the strip
                 property bool dragging: false
@@ -759,6 +853,22 @@ ShellRoot {
                         }
                     }
                 }
+                // Hyprland's shadow, while it sits where the window is
+                BorderImage {
+                    readonly property var c: panel.shadowCuts
+                    readonly property real k: sourceSize.width > 0 ? sourceSize.width / c.w : 1   // pixels per point
+                    x: -1 - root.shadowRange
+                    y: -1 - root.shadowRange + root.shadowOffset
+                    width: (thumb.width + 2 + 2 * root.shadowRange) * k
+                    height: (thumb.height + 2 + 2 * root.shadowRange) * k
+                    transformOrigin: Item.TopLeft
+                    scale: 1 / k
+                    source: panel.shadowUrl
+                    border { left: c.l * k; right: c.r * k; top: c.t * k; bottom: c.b * k }
+                    opacity: (thumb.focused ? root.shadowActive : root.shadowInactive) * (thumb.atHome ? 1 : 0)
+                    visible: opacity > 0 && status === Image.Ready
+                    Behavior on opacity { NumberAnimation { duration: root.duration; easing.type: Easing.InOutCubic } }
+                }
                 // picture of the window, with the window's own rounded corners
                 ScreencopyView {
                     id: shot
@@ -782,6 +892,16 @@ ShellRoot {
                         running: thumb.isSel && !thumb.dragging
                         onTriggered: shot.captureFrame()
                     }
+                }
+                Rectangle {                           // Hyprland's border, likewise
+                    anchors { fill: parent; margins: -1 }
+                    radius: root.radius + 1
+                    color: "transparent"
+                    border.width: 1
+                    border.color: thumb.focused ? root.borderActive : root.borderInactive
+                    opacity: thumb.atHome ? 1 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: root.duration; easing.type: Easing.InOutCubic } }
                 }
                 Rectangle {
                     id: maskShape
