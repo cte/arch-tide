@@ -28,9 +28,10 @@ function M.setup(mainMod, tide)
         workspace = "special:dropdown",
     })
 
-    -- Slide down a short way while fading in, rather than across the whole screen
+    -- Slide down from the bar while fading in (and back up while fading out). The distance is
+    -- a share of the screen height; negative makes it come from above, positive from below.
     hl.animation({ leaf = "specialWorkspace", enabled = true, speed = tide.normal_ms / 100,
-                   bezier = "tide", style = "slidefadevert 20%" })
+                   bezier = "tide", style = "slidefadevert -20%" })
 
     hl.bind(mainMod .. " + grave", hl.dsp.workspace.toggle_special("dropdown"))
 end
