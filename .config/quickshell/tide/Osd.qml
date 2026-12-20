@@ -134,15 +134,19 @@ Scope {
                     Behavior on width { NumberAnimation { duration: Tide.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve } }
                 }
             }
-            Text {
+            Item {
                 id: value
                 visible: osd.kind !== "mic"
                 anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
-                width: osd.muted ? implicitWidth : 30                  // room for "100"
-                horizontalAlignment: Text.AlignRight
-                text: osd.muted ? "Muted" : Math.round(osd.level * 100)
-                color: osd.muted ? Tide.soft : Tide.fg
-                font { family: Tide.font; pixelSize: Tide.size; weight: Font.Medium; features: { "tnum": 1 } }
+                width: Math.max(30, valueText.implicitWidth)          // room for "100"
+                height: valueText.implicitHeight
+                Text {
+                    id: valueText
+                    anchors.right: parent.right
+                    text: osd.muted ? "Muted" : Math.round(osd.level * 100)
+                    color: osd.muted ? Tide.soft : Tide.fg
+                    font { family: Tide.font; pixelSize: Tide.size; weight: Font.Medium; features: { "tnum": 1 } }
+                }
             }
             Text {
                 visible: osd.kind === "mic"

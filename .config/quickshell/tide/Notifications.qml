@@ -2,7 +2,10 @@
 // quick settings (QuickSettings.qml), grouped by app. Cards: NotificationCard.qml.
 //
 //   pop-ups    at most 3, newest on top; they leave after 5 s (low urgency), 10 s (normal)
-//              or the app's own timeout, never for critical ones; hovering holds them.
+//              or the app's own timeout, never for critical ones; hovering any card holds
+//              them all. When a fourth arrives, the oldest non-critical card makes room, so a
+//              critical one (low battery) stays; a "+N more" pill counts the cards pushed off
+//              and opens quick settings.
 //              None while quick settings is open (its list shows them) or in Do not
 //              disturb (critical ones still show).
 //   history    every notification stays until dismissed, cleared, or closed by its app,
@@ -36,6 +39,8 @@ Scope {
     readonly property var list: server.trackedNotifications.values.slice().reverse()
     property alias times: persist.times   // notification id -> when it arrived (ms)
     property var popups: []               // notifications currently popped up, newest first
+    property var overflow: []             // pushed off the stack by newer ones, still unread
+    signal showAll()                      // the "+N more" pill: shell.qml opens quick settings
     property real now: Date.now()
     Timer { interval: 30000; running: true; repeat: true; onTriggered: notifs.now = Date.now() }
 
@@ -75,12 +80,22 @@ Scope {
     }
 
     function pop(n) {
-        const rest = popups.filter(p => p !== n);
-        popups = [n].concat(rest).slice(0, maxPopups);
+        const list = [n].concat(popups.filter(p => p !== n));
+        const out = overflow.filter(p => p !== n);
+        while (list.length > maxPopups) {
+            // drop the oldest card that isn't critical, else the oldest
+            let i = list.length - 1;
+            while (i >= 0 && list[i].urgency === NotificationUrgency.Critical) i--;
+            out.push(list.splice(i >= 0 ? i : list.length - 1, 1)[0]);
+        }
+        popups = list;
+        overflow = out;
     }
     function unpop(n) {
         if (popups.indexOf(n) >= 0) popups = popups.filter(p => p !== n);
+        if (overflow.indexOf(n) >= 0) overflow = overflow.filter(p => p !== n);
     }
+    onPopupsChanged: if (!popups.length) overflow = []     // the pill goes with the last card
     function timedOut(n) {
         unpop(n);
         if (n.transient) n.expire();
@@ -89,7 +104,7 @@ Scope {
         for (const n of server.trackedNotifications.values.slice()) n.dismiss();
         popups = [];
     }
-    onPanelOpenChanged: if (panelOpen) popups = []
+    onPanelOpenChanged: if (panelOpen) { popups = []; overflow = []; }
 
     // ---- time and names --------------------------------------------------------------
     function ago(n) {
@@ -196,11 +211,32 @@ Scope {
                             if (t > 0) return Math.max(2000, t > 300 ? t : t * 1000);
                             return n.urgency === NotificationUrgency.Low ? 5000 : 10000;
                         }
-                        running: pc.modelData.urgency !== NotificationUrgency.Critical && !pc.hovered
+                        running: pc.modelData.urgency !== NotificationUrgency.Critical && !stackHover.hovered
                         onTriggered: notifs.timedOut(pc.modelData)
                     }
                 }
             }
+            // Cards pushed off by newer ones: click to see them all in quick settings
+            Rectangle {
+                visible: notifs.overflow.length > 0
+                anchors.right: parent.right
+                width: more.implicitWidth + 28
+                height: 30
+                radius: height / 2
+                color: moreHover.hovered ? Qt.lighter(Tide.glass, 1.4) : Tide.glass
+                border.color: Tide.edge
+                border.width: 1
+                Text {
+                    id: more
+                    anchors.centerIn: parent
+                    text: "+" + notifs.overflow.length + " more"
+                    color: Tide.soft
+                    font { family: Tide.font; pixelSize: Tide.size - 1; weight: Font.Medium }
+                }
+                HoverHandler { id: moreHover; cursorShape: Qt.PointingHandCursor }
+                TapHandler { onTapped: notifs.showAll() }
+            }
+            HoverHandler { id: stackHover }        // hovering any card holds them all
         }
     }
 }

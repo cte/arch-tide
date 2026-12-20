@@ -13,7 +13,7 @@ import Quickshell
 import Quickshell.Io
 
 ShellRoot {
-    Notifications { id: notes; panelOpen: quick.open }
+    Notifications { id: notes; panelOpen: quick.open; onShowAll: if (!quick.open) quick.toggle() }
     QuickSettings { id: quick; notes: notes; onOpenChanged: if (open) glance.close() }
     Glance { id: glance; onOpenChanged: if (open) quick.close() }
     Osd { quiet: quick.open }      // the panel's own sliders show the level while it is open
