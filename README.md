@@ -84,6 +84,7 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Alt+M | Minimize (listed last in the switcher; pick it to bring it back) |
 | Super+Shift+V | Clipboard history: Enter pastes, Shift+Enter copies, Alt+Shift+P pins, Alt+⌫ deletes, Alt+Shift+⌫ twice clears |
 | Super+. | Emoji, symbols and kaomoji (Enter types it, Shift+Enter copies) |
+| Super+Shift+N | Name the workspace you're on (shown in Mission Control; empty clears it) |
 | Super+Shift+X | Pick a colour from the screen (copies the hex value) |
 | Super+Ctrl+↑, or 3-finger swipe up | Mission Control (Super+Ctrl+↓, a swipe down or Esc closes) |
 | …then Alt+W or Delete / Shift+1…9 | Close the selected window / send it to that workspace |
@@ -96,7 +97,7 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Super+= / Super+- (Shift+-: reset) | Zoom the screen in / out around the pointer |
 | Shift + volume or brightness keys | 1% steps instead of 5% |
 | Super+T / P | Flip the split / pseudotile |
-| Super+Escape | Lock |
+| Super+Escape / Shift+Escape | Lock / sleep |
 | Super+1…0 (+Shift) | Go to workspace (move window there) |
 | Super+Ctrl+←/→ (+Shift) | Previous/next workspace (take the window along) |
 | Super+arrows or H/J/K/L (+Shift) | Focus (move) window |

@@ -19,6 +19,7 @@
 // Emoji:       Super+. (a "launcher\temoji" event) searches emoji, symbols (⌘ → ± € …) and
 //              kaomoji; Enter types the pick into the window you were in (wtype, so the
 //              clipboard is left alone), Shift+Enter copies it.
+// Workspaces:  Super+Shift+N (a "launcher\twsname" event) names the workspace you're on.
 // Keys:        type to filter · Up/Down or Ctrl+P/N · Enter opens · Esc closes
 //
 // Clipboard history: Super+Shift+V (a "launcher\tclipboard" event) opens the palette on
@@ -117,7 +118,7 @@ ShellRoot {
     readonly property var commands: [
         { name: "Lock screen",      glyph: 0xE10B, keywords: "lock", keys: ["Super", "Esc"],
           cmd: ["loginctl", "lock-session"] },
-        { name: "Sleep",            glyph: 0xE11E, keywords: "suspend sleep",
+        { name: "Sleep",            glyph: 0xE11E, keywords: "suspend sleep", keys: ["Super", "⇧", "Esc"],
           cmd: ["systemctl", "suspend"] },
         { name: "Next wallpaper",   glyph: 0xE0F6, keywords: "wallpaper background", keys: ["Super", "Alt", "→"],
           cmd: [home + "/.config/hypr/scripts/wallpaper.sh", "next"] },
@@ -129,7 +130,7 @@ ShellRoot {
           action: "emoji" },
         { name: "Capture…",         glyph: 0xE064, keywords: "screenshot capture record screen recording timer delay ocr", keys: ["Alt", "⇧", "5"],
           cmd: ["qs", "-c", "tide", "ipc", "call", "capture", "toggle"] },
-        { name: "Name this workspace…", glyph: 0xE17F, keywords: "workspace name rename label desktop",
+        { name: "Name this workspace…", glyph: 0xE17F, keywords: "workspace name rename label desktop", keys: ["Super", "⇧", "N"],
           action: "wsname" },
         { name: "Pick a colour",    glyph: 0xE13B, keywords: "colour color picker eyedropper hex pipette", keys: ["Super", "⇧", "X"],
           cmd: [home + "/.config/hypr/scripts/pick-color.sh"] },
@@ -677,6 +678,7 @@ ShellRoot {
     function showClipboard() { show("clip"); }
     function toggleClipboard() { open && mode === "clip" ? close() : showClipboard(); }
     function toggleEmoji() { open && mode === "emoji" ? close() : show("emoji"); }
+    function toggleWsName() { open && mode === "wsname" ? close() : show("wsname"); }
 
     // Hover selects a row only after the pointer really moves. When the palette opens
     // under a parked pointer, Wayland reports a position anyway; that first report is
@@ -712,6 +714,7 @@ ShellRoot {
             if (f[0] === "launcher" && f[1] === "toggle") root.toggle();
             if (f[0] === "launcher" && f[1] === "clipboard") root.toggleClipboard();
             if (f[0] === "launcher" && f[1] === "emoji") root.toggleEmoji();
+            if (f[0] === "launcher" && f[1] === "wsname") root.toggleWsName();
         }
     }
 

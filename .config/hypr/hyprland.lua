@@ -410,6 +410,7 @@ end)
 hl.bind(mainMod .. " + SPACE", menu)
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.event("launcher\tclipboard"))  -- palette on the clipboard history
 hl.bind(mainMod .. " + period", hl.dsp.event("launcher\temoji"))          -- emoji, symbols and kaomoji
+hl.bind(mainMod .. " + SHIFT + N", hl.dsp.event("launcher\twsname"))      -- name the workspace you're on
 hl.bind(mainMod .. " + SHIFT + X", hl.dsp.exec_cmd("~/.config/hypr/scripts/pick-color.sh"))  -- colour picker
 hl.bind(mainMod .. " + ALT + up", hl.dsp.event("overview\ttoggle"))      -- Mission Control (ALT = key labelled Ctrl)
 hl.bind(mainMod .. " + ALT + down", hl.dsp.event("overview\tclose"))     -- ...and back out of it
@@ -417,6 +418,7 @@ hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())
 hl.bind(mainMod .. " + T", hl.dsp.layout("togglesplit"))    -- dwindle only (was SUPER+J)
 hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen())
 hl.bind(mainMod .. " + Escape", hl.dsp.exec_cmd("loginctl lock-session")) -- lock (hypridle runs hyprlock)
+hl.bind(mainMod .. " + SHIFT + Escape", hl.dsp.exec_cmd("systemctl suspend")) -- sleep (hypridle locks first)
 
 -- Move focus with mainMod + arrow keys
 hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
