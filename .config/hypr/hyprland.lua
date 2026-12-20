@@ -27,13 +27,27 @@ end
 
 -- See https://wiki.hypr.land/configuring/core/monitors/
 -- Laptop panel: native 2880x1920 @ 120Hz, 2x scale
-hl.monitor({
+local laptop = {
     output   = "eDP-1",
     mode     = "2880x1920@120",
     position = "0x0",
     scale    = 2,
     bitdepth = 10,   -- panel is native 10-bit: smooth faint gradients (shadows, blur) without banding
-})
+}
+hl.monitor(laptop)
+
+-- The lid, with another screen plugged in: closing it turns the laptop panel off, so windows
+-- and the bar move to the other screen (logind doesn't suspend while docked); opening it turns
+-- the panel back on. With no other screen, logind suspends as usual.
+hl.bind("switch:on:Lid Switch", function()
+    for _, m in ipairs(hl.get_monitors()) do
+        if m.name ~= laptop.output then
+            hl.monitor({ output = laptop.output, disabled = true })
+            return
+        end
+    end
+end, { locked = true })
+hl.bind("switch:off:Lid Switch", function() hl.monitor(laptop) end, { locked = true })
 
 -- Anything else plugged in: sensible defaults, placed to the right
 hl.monitor({

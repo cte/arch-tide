@@ -59,13 +59,17 @@ Scope {
     function glyph(name) { return String.fromCodePoint(ic[name] || ic["cloud"]); }
 
     // ---- calendar ----------------------------------------------------------------------
-    readonly property var cells: {          // 6 weeks from the Sunday on or before the 1st
-        const first = shown, start = new Date(first.getFullYear(), first.getMonth(), 1 - first.getDay());
-        const weeks = Math.ceil((first.getDay() + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7);
+    // The week starts on the locale's first day (Sunday in the US, Monday in most of Europe).
+    readonly property int weekStart: Qt.locale().firstDayOfWeek % 7     // 0 = Sunday, as getDay()
+    readonly property var dayLetters: [0, 1, 2, 3, 4, 5, 6].map(i => Qt.locale().dayName((weekStart + i) % 7, Locale.NarrowFormat))
+    readonly property var cells: {          // the weeks from the first week-start on or before the 1st
+        const first = shown, lead = (first.getDay() - weekStart + 7) % 7;
+        const start = new Date(first.getFullYear(), first.getMonth(), 1 - lead);
+        const weeks = Math.ceil((lead + new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()) / 7);
         const out = [];
         for (let i = 0; i < weeks * 7; i++) {
             const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-            out.push({ day: d.getDate(), inMonth: d.getMonth() === first.getMonth(), weekend: i % 7 === 0 || i % 7 === 6,
+            out.push({ day: d.getDate(), inMonth: d.getMonth() === first.getMonth(), weekend: d.getDay() === 0 || d.getDay() === 6,
                        today: d.toDateString() === today.toDateString() });
         }
         return out;
@@ -495,7 +499,7 @@ Scope {
                             columns: 7
                             WheelHandler { onWheel: (e) => { gl.shift += e.angleDelta.y > 0 ? -1 : 1; } }
                             Repeater {
-                                model: ["S", "M", "T", "W", "T", "F", "S"]
+                                model: gl.dayLetters
                                 delegate: Label { required property string modelData
                                                   width: 268 / 7; height: 22; horizontalAlignment: Text.AlignHCenter
                                                   text: modelData; color: Tide.faint; font.pixelSize: 11; font.weight: Font.DemiBold }
