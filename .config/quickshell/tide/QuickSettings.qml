@@ -10,6 +10,10 @@
 //   notifications  the list from Notifications.qml, newest first, grouped by app
 //
 // Escape (or a click outside) closes it; on a list page Escape goes back first.
+// Keyboard (Super+A opens it): Tab / Shift+Tab or the arrows move a focus ring; Space or
+// Enter toggles a tile or presses a button; Left/Right on a slider change it by 5 % (Space
+// mutes the volume). A tile's chevron is a stop of its own: Enter there opens its page, and
+// going back returns to it.
 
 import QtQuick
 import Quickshell
@@ -48,11 +52,35 @@ Scope {
     function toggle() {
         if (open) { close(); return; }
         page = "main";
+        kbd = false;
+        opener = null;
         brightRead.running = true;
         rfkillRead.running = true;
         open = true;
     }
     function close() { open = false; pskFor = ""; }
+
+    // ---- keyboard ----------------------------------------------------------------------
+    property bool kbd: false                // the focus ring shows once a key moves it
+    property Item opener: null              // the chevron that opened a list page, for back
+    // Arrow keys and Tab walk the focus chain (every visible stop, in layout order).
+    function navKey(item, ev, adjusts) {
+        const k = ev.key;
+        const fwd = k === Qt.Key_Tab || k === Qt.Key_Down || (!adjusts && k === Qt.Key_Right) ? true
+                  : k === Qt.Key_Backtab || k === Qt.Key_Up || (!adjusts && k === Qt.Key_Left) ? false : null;
+        if (fwd === null) return false;
+        kbd = true;
+        const next = item.nextItemInFocusChain(fwd);
+        if (next) next.forceActiveFocus(fwd ? Qt.TabFocusReason : Qt.BacktabFocusReason);
+        ev.accepted = true;
+        return true;
+    }
+    function isPress(ev) { return ev.key === Qt.Key_Space || ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter; }
+    function openPage(name, from) { opener = from || null; page = name; }
+    onPageChanged: if (kbd) Qt.callLater(() => {
+        if (page === "main" && opener && opener.visible) opener.forceActiveFocus();
+        else { const first = box.nextItemInFocusChain(true); if (first) first.forceActiveFocus(); }
+    })
     // The password field takes keyboard focus; give it back when it goes, so Esc works.
     onPskForChanged: if (pskFor === "" && open) box.forceActiveFocus()
     function back() { if (page !== "main") { page = "main"; pskFor = ""; } else close(); }
@@ -277,6 +305,14 @@ Scope {
         property string icon
         property bool danger: false
         signal clicked()
+        activeFocusOnTab: visible
+        Keys.onPressed: (ev) => { if (qs.isPress(ev)) { rb.clicked(); ev.accepted = true; } else qs.navKey(rb, ev, false); }
+        Rectangle {        // keyboard focus ring
+            anchors { fill: parent; margins: -3 }
+            radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
+            color: "transparent"; border { color: Tide.accent; width: 2 }
+            visible: !!parent && parent.activeFocus && qs.kbd
+        }
         width: 32; height: 32; radius: 16
         color: rbMouse.containsMouse ? (danger ? Qt.rgba(1, 0.48, 0.54, 0.3) : Tide.hilite) : Tide.control
         Glyph { anchors.centerIn: parent; name: rb.icon; font.pixelSize: 15 }
@@ -285,6 +321,10 @@ Scope {
     component TextButton: Text {
         id: tb
         signal clicked()
+        activeFocusOnTab: visible
+        Keys.onPressed: (ev) => { if (qs.isPress(ev)) { tb.clicked(); ev.accepted = true; } else qs.navKey(tb, ev, false); }
+        Rectangle { anchors { fill: parent; margins: -4 } radius: 6; color: "transparent"
+                    border { color: Tide.accent; width: 2 } visible: tb.activeFocus && qs.kbd }
         color: tbMouse.containsMouse ? Tide.fg : Tide.accent
         font { family: Tide.font; pixelSize: Tide.sizeSmall; weight: Font.Medium }
         MouseArea { id: tbMouse; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tb.clicked() }
@@ -298,6 +338,14 @@ Scope {
         property bool more: false
         signal toggled()
         signal opened()
+        activeFocusOnTab: true
+        Keys.onPressed: (ev) => { if (qs.isPress(ev)) { tile.toggled(); ev.accepted = true; } else qs.navKey(tile, ev, false); }
+        Rectangle {        // keyboard focus ring
+            anchors { fill: parent; margins: -3 }
+            radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
+            color: "transparent"; border { color: Tide.accent; width: 2 }
+            visible: !!parent && parent.activeFocus && qs.kbd
+        }
         height: 56; radius: 14
         color: on ? Qt.rgba(111/255, 211/255, 238/255, tileMouse.containsMouse ? 0.24 : 0.17)
                   : Qt.rgba(200/255, 235/255, 245/255, tileMouse.containsMouse ? 0.13 : 0.08)
@@ -322,6 +370,24 @@ Scope {
             anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
             onClicked: (m) => { if (tile.more && m.x > tile.width - 36) tile.opened(); else tile.toggled(); }
         }
+        Item {          // the chevron, its own keyboard stop: Enter opens the page
+            id: chevStop
+            visible: tile.more
+            activeFocusOnTab: tile.more
+            anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: 6 }
+            width: 26
+            property real radius: 8
+            Keys.onPressed: (ev) => {
+                if (qs.isPress(ev)) { qs.opener = chevStop; tile.opened(); qs.opener = chevStop; ev.accepted = true; }
+                else qs.navKey(chevStop, ev, false);
+            }
+            Rectangle {        // keyboard focus ring
+            anchors { fill: parent; margins: -3 }
+            radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
+            color: "transparent"; border { color: Tide.accent; width: 2 }
+            visible: !!parent && parent.activeFocus && qs.kbd
+        }
+        }
     }
     component Slider: Item {
         id: sl
@@ -332,12 +398,23 @@ Scope {
         signal moved(real v)
         signal iconClicked()
         signal opened()
+        activeFocusOnTab: visible
+        Keys.onPressed: (ev) => {
+            if (ev.key === Qt.Key_Left || ev.key === Qt.Key_Right) {
+                qs.kbd = true;
+                sl.moved(Math.max(0, Math.min(1, Math.round((sl.value + (ev.key === Qt.Key_Right ? 0.05 : -0.05)) * 20) / 20)));
+                ev.accepted = true;
+            } else if (qs.isPress(ev)) { sl.iconClicked(); ev.accepted = true; }
+            else qs.navKey(sl, ev, true);
+        }
         height: 28
         Rectangle {
             id: track
             anchors { left: parent.left; right: pct.left; rightMargin: 8 }
             height: 28; radius: 14
             color: Tide.control
+            Rectangle { anchors { fill: parent; margins: -3 } radius: 17; color: "transparent"; z: 2
+                        border { color: Tide.accent; width: 2 } visible: sl.activeFocus && qs.kbd }
             Rectangle {
                 width: Math.max(28, track.width * Math.min(1, sl.value)); height: 28; radius: 14
                 color: sl.dim ? Tide.dim : Qt.rgba(232/255, 246/255, 250/255, 0.92)
@@ -358,6 +435,18 @@ Scope {
                 color: Tide.dim; font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 } }
         Glyph { id: chev; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 width: 24; name: "chevron-right"; color: sl.more ? Tide.faint : "transparent"; font.pixelSize: 14
+                activeFocusOnTab: sl.more && sl.visible
+                property real radius: 8
+                Keys.onPressed: (ev) => {
+                    if (qs.isPress(ev)) { sl.opened(); qs.opener = chev; ev.accepted = true; }
+                    else qs.navKey(chev, ev, false);
+                }
+                Rectangle {        // keyboard focus ring
+            anchors { fill: parent; margins: -3 }
+            radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
+            color: "transparent"; border { color: Tide.accent; width: 2 }
+            visible: !!parent && parent.activeFocus && qs.kbd
+        }
                 MouseArea { anchors.fill: parent; anchors.margins: -4; enabled: sl.more; cursorShape: Qt.PointingHandCursor; onClicked: sl.opened() } }
     }
     component Row2: Rectangle {     // a row on a list page
@@ -369,6 +458,14 @@ Scope {
         property bool busy: false
         property string trailing: ""        // a glyph on the right (check, lock)
         signal clicked()
+        activeFocusOnTab: visible
+        Keys.onPressed: (ev) => { if (qs.isPress(ev)) { r.clicked(); ev.accepted = true; } else qs.navKey(r, ev, false); }
+        Rectangle {        // keyboard focus ring
+            anchors { fill: parent; margins: -3 }
+            radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
+            color: "transparent"; border { color: Tide.accent; width: 2 }
+            visible: !!parent && parent.activeFocus && qs.kbd
+        }
         height: 44; radius: Tide.radiusRow
         color: rMouse.containsMouse ? Tide.hilite : active ? Qt.rgba(111/255, 211/255, 238/255, 0.1) : "transparent"
         Glyph { id: rIcon; x: 10; width: 24; anchors.verticalCenter: parent.verticalCenter; name: r.icon; color: r.active ? Tide.accent : Tide.fg }
@@ -385,6 +482,14 @@ Scope {
         id: sw
         property bool on
         signal toggled()
+        activeFocusOnTab: visible
+        Keys.onPressed: (ev) => { if (qs.isPress(ev)) { sw.toggled(); ev.accepted = true; } else qs.navKey(sw, ev, false); }
+        Rectangle {        // keyboard focus ring
+            anchors { fill: parent; margins: -3 }
+            radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
+            color: "transparent"; border { color: Tide.accent; width: 2 }
+            visible: !!parent && parent.activeFocus && qs.kbd
+        }
         width: 40; height: 22; radius: 11
         color: on ? Tide.accent : Tide.control
         Behavior on color { ColorAnimation { duration: Tide.fast } }
@@ -443,6 +548,15 @@ Scope {
             focus: qs.open
 
             Keys.onEscapePressed: qs.back()
+            // Nothing focused yet (just opened): the first arrow or Tab lands on the first tile.
+            Keys.onPressed: (ev) => {
+                if (!box.activeFocus) return;
+                if ([Qt.Key_Tab, Qt.Key_Backtab, Qt.Key_Down, Qt.Key_Up, Qt.Key_Left, Qt.Key_Right].indexOf(ev.key) < 0) return;
+                qs.kbd = true;
+                const first = qs.page === "main" ? wifiTile : box.nextItemInFocusChain(true);
+                if (first) first.forceActiveFocus(Qt.TabFocusReason);
+                ev.accepted = true;
+            }
             MouseArea { anchors.fill: parent }           // clicks on the panel don't close it
 
             Item {
@@ -486,11 +600,12 @@ Scope {
                             columns: 2; columnSpacing: 8; rowSpacing: 8
                             readonly property real cell: (width - 8) / 2
                             Tile {
+                                id: wifiTile
                                 width: parent.cell; icon: Networking.wifiEnabled ? "wifi" : "wifi-off"; title: "Wi-Fi"; more: true
                                 on: Networking.wifiEnabled
                                 sub: !Networking.wifiEnabled ? "Off" : qs.wifiCurrent ? qs.wifiCurrent.name : "Not connected"
                                 onToggled: Networking.wifiEnabled = !Networking.wifiEnabled
-                                onOpened: qs.page = "wifi"
+                                onOpened: qs.openPage("wifi", qs.opener)
                             }
                             Tile {
                                 width: parent.cell; title: "Bluetooth"; more: true
@@ -499,7 +614,7 @@ Scope {
                                 sub: !qs.adapter ? "Unavailable" : !qs.btOn ? "Off"
                                      : qs.btConnected.length ? qs.btConnected.map(d => d.name).join(", ") : "On"
                                 onToggled: if (qs.adapter) qs.adapter.enabled = !qs.adapter.enabled
-                                onOpened: qs.page = "bt"
+                                onOpened: qs.openPage("bt", qs.opener)
                             }
                             Tile {
                                 width: parent.cell; icon: "coffee"; title: "Stay awake"
@@ -510,7 +625,7 @@ Scope {
                                 width: parent.cell; icon: qs.profileNow.glyph; title: "Power mode"; more: true
                                 on: qs.profileNow.p !== PowerProfile.Balanced; sub: qs.profileNow.name
                                 onToggled: qs.cycleProfile()
-                                onOpened: qs.page = "power"
+                                onOpened: qs.openPage("power", qs.opener)
                             }
                             Tile {
                                 width: parent.cell; icon: "send"; title: "Airplane mode"
@@ -530,7 +645,7 @@ Scope {
                                 width: parent.width; icon: qs.volumeGlyph; value: qs.volume; dim: qs.muted; more: true
                                 onMoved: (v) => { if (qs.sink && qs.sink.audio) { qs.sink.audio.volume = v; if (v > 0) qs.sink.audio.muted = false; } }
                                 onIconClicked: if (qs.sink && qs.sink.audio) qs.sink.audio.muted = !qs.sink.audio.muted
-                                onOpened: qs.page = "sound"
+                                onOpened: qs.openPage("sound", qs.opener)
                             }
                             Slider {
                                 width: parent.width; icon: qs.brightness < 0.6 ? "sun-dim" : "sun"; value: qs.brightness
@@ -593,6 +708,16 @@ Scope {
                                 RoundButton { icon: "skip-back"; color: "transparent"; opacity: qs.player && qs.player.canGoPrevious ? 1 : 0.35
                                               onClicked: if (qs.player && qs.player.canGoPrevious) qs.player.previous() }
                                 Rectangle {
+                                    id: playPause
+                                    activeFocusOnTab: visible
+                                    Keys.onPressed: (ev) => { if (qs.isPress(ev)) { if (qs.player) qs.player.togglePlaying(); ev.accepted = true; }
+                                                              else qs.navKey(playPause, ev, false); }
+                                    Rectangle {        // keyboard focus ring
+            anchors { fill: parent; margins: -3 }
+            radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
+            color: "transparent"; border { color: Tide.accent; width: 2 }
+            visible: !!parent && parent.activeFocus && qs.kbd
+        }
                                     width: 36; height: 36; radius: 18; color: ppMouse.containsMouse ? Tide.accent : Tide.fg
                                     Glyph { anchors.centerIn: parent; name: qs.player && qs.player.isPlaying ? "pause" : "play"; color: Tide.base }
                                     MouseArea { id: ppMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
