@@ -123,7 +123,8 @@ end
 -- The panel is drawn by Quickshell (~/.config/quickshell/appswitch/shell.qml). It listens on
 -- Hyprland's event socket for "custom>>appswitch\t..." lines sent through hl.dsp.event:
 --   appswitch \t show \t <selected index, 1-based> \t <current workspace>
---             \t <class> \t <name> \t <title> \t <workspace> \t <class> ...   (apps grouped by workspace)
+--             \t <class> \t <name> \t <title> \t <workspace> \t <address> \t <class> ...   (apps grouped by workspace;
+--             the address lets the panel show a picture of the selected window)
 --   appswitch \t hide
 -- Set M.notify = true to get the old text pop-up instead (e.g. if Quickshell isn't running).
 M.notify = false
@@ -152,6 +153,7 @@ local function render()
         fields[#fields + 1] = app.name
         fields[#fields + 1] = ((app.window.title or ""):gsub("[\t\r\n]", " "))
         fields[#fields + 1] = app.wslabel
+        fields[#fields + 1] = app.window.address or ""
     end
     emit(table.unpack(fields))
 end

@@ -7,9 +7,11 @@
 // Hyprland's Lua config (~/.config/hypr/appswitch.lua) decides the order and which app is
 // selected, and sends the state here as custom events (hl.dsp.event):
 //   appswitch \t show \t <selected, 1-based> \t <current workspace>
-//             \t <class> \t <name> \t <title> \t <workspace> \t <class> ...
+//             \t <class> \t <name> \t <title> \t <workspace> \t <address> \t <class> ...
 //   appswitch \t hide
 // This file draws, and passes mouse hover/clicks back as require("appswitch").select/pick(i).
+// Beside the list, a picture of the selected window (a screen copy taken as it's selected),
+// so two windows of one app can be told apart.
 // Run with: qs -c appswitch
 //
 // Icons, first match wins:
@@ -49,6 +51,8 @@ ShellRoot {
     readonly property int    inset:      Tide.inset
     readonly property string font:       Tide.font
     readonly property int    showDelay:  110   // ms; a quick tap switches without flashing the panel
+    readonly property int    previewWidth: 300 // the selected window's picture, right of the list
+    readonly property int    previewMinHeight: 190
 
     readonly property string home:      Quickshell.env("HOME")
     readonly property string marks:     home + "/.config/tide/marks"
@@ -56,7 +60,7 @@ ShellRoot {
     readonly property string trimmer:   home + "/.config/quickshell/appswitch/trim-icon.py"
 
     // ---- state from Hyprland ----------------------------------------------
-    property var    apps: []        // [{ cls, name, title, ws }] in display order
+    property var    apps: []        // [{ cls, name, title, ws, address }] in display order
     property int    selected: 0     // 0-based
     // Where the pointer was when the panel opened (panel coordinates), and whether it has
     // travelled since. Until it has, hover selects nothing: a pointer resting where the
@@ -69,6 +73,14 @@ ShellRoot {
     // Desktop entries load lazily: reading the list at startup loads them, and
     // depending on its length makes icons/names refresh once they arrive.
     readonly property int entryCount: DesktopEntries.applications.values.length
+
+    // The selected window, for its picture
+    readonly property var selectedToplevel: {
+        const a = apps[selected] ? apps[selected].address : "";
+        if (!a) return null;
+        const t = Hyprland.toplevels.values.find(t => t.address === a);
+        return t && t.wayland ? t : null;
+    }
 
     function entryFor(cls) {
         return root.entryCount >= 0 ? DesktopEntries.heuristicLookup(cls) : null;
@@ -140,8 +152,9 @@ ShellRoot {
 
             if (f[1] === "show") {
                 const list = [];
-                for (let i = 4; i < f.length; i += 4)
-                    list.push({ cls: f[i], name: f[i + 1] || f[i], title: f[i + 2] || "", ws: f[i + 3] || "" });
+                for (let i = 4; i < f.length; i += 5)
+                    list.push({ cls: f[i], name: f[i + 1] || f[i], title: f[i + 2] || "", ws: f[i + 3] || "",
+                                address: (f[i + 4] || "").replace(/^0x/, "") });
                 root.apps = list;
                 root.currentWs = f[3] || "";
                 root.selected = Math.max(0, parseInt(f[2]) - 1);
@@ -187,8 +200,8 @@ ShellRoot {
 
         Rectangle {
             id: box
-            width:  root.panelWidth
-            height: list.height + root.pad * 2
+            width:  root.panelWidth + (root.selectedToplevel ? root.previewWidth + root.pad : 0)
+            height: Math.max(list.height, root.selectedToplevel ? root.previewMinHeight : 0) + root.pad * 2
             radius: Tide.radiusPanel
             color: root.panelColor
             border.color: root.panelEdge
@@ -198,17 +211,36 @@ ShellRoot {
             Rectangle {
                 x: root.pad + root.gutter
                 y: root.pad + root.selected * root.rowHeight
-                width: box.width - root.pad * 2 - root.gutter
+                width: root.panelWidth - root.pad * 2 - root.gutter
                 height: root.rowHeight
                 radius: Tide.radiusRow
                 color: root.hiliteColor
                 Behavior on y { NumberAnimation { duration: Tide.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve } }
             }
 
+            // The selected window's picture, fitted into the column right of the list
+            Item {
+                id: preview
+                visible: root.selectedToplevel !== null
+                x: root.panelWidth; y: root.pad
+                width: root.previewWidth; height: box.height - root.pad * 2
+                Rectangle { anchors.fill: parent; radius: Tide.radiusRow; color: Qt.rgba(0, 0, 0, 0.18) }
+                ScreencopyView {
+                    id: shot
+                    anchors.centerIn: parent
+                    // fit the window's shape into the column
+                    readonly property real ratio: sourceSize.height > 0 ? sourceSize.width / sourceSize.height : 16 / 10
+                    width: Math.min(parent.width - 12, (parent.height - 12) * ratio)
+                    height: width / ratio
+                    captureSource: panel.visible && root.selectedToplevel ? root.selectedToplevel.wayland : null
+                    live: false
+                }
+            }
+
             Column {
                 id: list
                 x: root.pad; y: root.pad
-                width: box.width - root.pad * 2
+                width: root.panelWidth - root.pad * 2
 
                 Repeater {
                     model: root.apps

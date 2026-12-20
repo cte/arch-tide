@@ -48,16 +48,16 @@ package.path = os.getenv("HOME") .. "/.config/hypr/?.lua;" .. package.path
 local sw = require("appswitch")
 local function highlighted()
     local f = {}; for x in (emitted .. "\t"):gmatch("([^\t]*)\t") do f[#f + 1] = x end
-    return f[5 + (tonumber(f[3]) - 1) * 4]
+    return f[5 + (tonumber(f[3]) - 1) * 5]
 end
 local function highlightedWs()  -- class@workspace of the highlighted row
     local f = {}; for x in (emitted .. "\t"):gmatch("([^\t]*)\t") do f[#f + 1] = x end
-    local i = (tonumber(f[3]) - 1) * 4
+    local i = (tonumber(f[3]) - 1) * 5
     return f[5 + i] .. "@" .. f[8 + i]
 end
 local function rows()            -- how many rows the panel shows
     local n = 0; for _ in emitted:gmatch("\t") do n = n + 1 end
-    return (n - 3) // 4
+    return (n - 3) // 5
 end
 local function altTab()        -- tap: press, then release on the next poll
     held = true; sw.start(1); local h = highlighted(); held = false; advance(50); return h
