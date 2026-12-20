@@ -11,8 +11,7 @@
         "hyprland/workspaces"
     ],
     "modules-center": [
-        "custom/clock",
-        "mpris"
+        "custom/clock"
     ],
     "modules-right": [
         "group/apps",
@@ -43,20 +42,9 @@
         "tooltip": false,
         "on-click": "~/.config/waybar/scripts/glance.sh"
     },
-    // Clicking any system icon (or the now-playing chip) opens quick settings, the Tide panel
+    // Clicking any system icon opens quick settings, the Tide panel
     // in ~/.config/quickshell/tide/QuickSettings.qml. Scrolling volume still changes it.
     // Stay awake: lit while the panel's "Stay awake" tile is on (see scripts/awake.sh)
-    // Now playing, beside the clock: only while something plays (Lucide music glyph)
-    "mpris": {
-        "format": "\ue122  {dynamic}",
-        "format-paused": "",
-        "format-stopped": "",
-        "dynamic-order": ["title", "artist"],
-        "dynamic-separator": " · ",
-        "dynamic-len": 48,
-        "tooltip-format": "{player}: {dynamic}",
-        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
-    },
     "custom/awake": {
         "exec": "~/.config/waybar/scripts/awake.sh",
         "return-type": "json",

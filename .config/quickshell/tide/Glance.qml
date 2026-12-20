@@ -1,10 +1,12 @@
 // Glance: the panel under the bar's clock (Waybar custom/clock, on click).
 //   calendar   this month, today in the accent colour; ‹ › change month, the wheel too
 //   weather    now, today's high and low, and the next 5 hours, from Open-Meteo (free, no key).
-//              The city is set in the panel (geocoded by Open-Meteo) and kept, with °F/°C,
+//              The city is searched for in the panel (Open-Meteo's geocoding, as you type)
+//              and kept, with °F/°C,
 //              in ~/.local/state/tide/weather.json, outside the repo. Click the temperature
 //              to switch °F/°C. Refreshed every 15 minutes while the shell runs.
-//   rings      battery, CPU, memory and disk (/), read every 2 s while open
+//   rings      CPU, GPU (amdgpu's gpu_busy_percent), memory and disk (/), and network
+//              throughput with the last minute as a sparkline; read every 2 s while open
 //   footer     the date, and how long the machine has been up
 // Toggle: Hyprland custom event "glance\ttoggle" (waybar/scripts/glance.sh), or
 //         qs -c tide ipc call glance toggle
@@ -14,7 +16,6 @@ import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
-import Quickshell.Services.UPower
 import Quickshell.Wayland
 
 Scope {
@@ -48,7 +49,8 @@ Scope {
         "cloud-lightning": 0xE08C, "cloud-hail": 0xE08B, "snowflake": 0xE165,
         "cpu": 0xE0A9, "memory-stick": 0xE445, "hard-drive": 0xE0ED, "battery-medium": 0xE057,
         "battery-charging": 0xE054, "chevron-left": 0xE06E, "chevron-right": 0xE06F,
-        "map-pin": 0xE111, "pencil": 0xE1F9, "search": 0xE151
+        "map-pin": 0xE111, "pencil": 0xE1F9, "search": 0xE151, "loader-circle": 0xE10A,
+        "arrow-down": 0xE042, "arrow-up": 0xE04A, "gpu": 0xE66A, "x": 0xE1B2
     })
     function glyph(name) { return String.fromCodePoint(ic[name] || ic["cloud"]); }
 
@@ -70,20 +72,27 @@ Scope {
     }
 
     // ---- system ------------------------------------------------------------------------
-    readonly property var battery: UPower.displayDevice
-    readonly property real batteryPct: {
-        const p = battery ? battery.percentage : 0;
-        return p <= 1 ? p * 100 : p;
-    }
-    readonly property bool charging: battery && battery.state === UPowerDeviceState.Charging
     property real cpu: 0
+    property real gpu: 0
     property real mem: 0
     property real disk: 0
     property real uptime: 0
     property var lastCpu: null
+    property string gpuPath: ""             // /sys/class/drm/cardN/device/gpu_busy_percent
+    property real rx: 0                     // bytes per second, all interfaces but lo
+    property real tx: 0
+    property var lastNet: null
+    property var rxHist: []                 // the last 30 samples (a minute)
+    property var txHist: []
 
-    function readStats() { stat.reload(); meminfo.reload(); up.reload(); df.running = true; }
-    Timer { interval: 2000; running: gl.open; repeat: true; onTriggered: gl.readStats() }
+    // Sampled all the time (a few small /proc reads every 2 s), so the network line has
+    // its last minute ready when the panel opens; disk and uptime only while open.
+    function readStats() {
+        stat.reload(); meminfo.reload(); netdev.reload();
+        if (gpuPath) gpuFile.reload();
+        if (open) { up.reload(); df.running = true; }
+    }
+    Timer { interval: 2000; running: true; repeat: true; onTriggered: gl.readStats() }
 
     FileView {
         id: stat; path: "/proc/stat"
@@ -104,6 +113,38 @@ Scope {
         }
     }
     FileView { id: up; path: "/proc/uptime"; onLoaded: gl.uptime = parseFloat(text()) }
+    FileView {
+        id: netdev; path: "/proc/net/dev"
+        onLoaded: {
+            let r = 0, t = 0;
+            for (const l of text().split("\n").slice(2)) {
+                const p = l.trim().split(/[:\s]+/);
+                if (p.length < 10 || p[0] === "lo") continue;
+                r += Number(p[1]); t += Number(p[9]);
+            }
+            const now = Date.now();
+            if (gl.lastNet && now > gl.lastNet.at) {
+                const dt = (now - gl.lastNet.at) / 1000;
+                gl.rx = Math.max(0, (r - gl.lastNet.r) / dt);
+                gl.tx = Math.max(0, (t - gl.lastNet.t) / dt);
+                gl.rxHist = gl.rxHist.concat([gl.rx]).slice(-30);
+                gl.txHist = gl.txHist.concat([gl.tx]).slice(-30);
+            }
+            gl.lastNet = { r: r, t: t, at: now };
+        }
+    }
+    FileView { id: gpuFile; path: gl.gpuPath; printErrors: false; onLoaded: gl.gpu = parseInt(text()) || 0 }
+    Process {       // find the GPU's load file once
+        running: true
+        command: ["sh", "-c", "ls /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null | head -1"]
+        stdout: StdioCollector { onStreamFinished: gl.gpuPath = text.trim() }
+    }
+    function rate(b) {
+        if (b < 1000) return Math.round(b) + " B/s";
+        if (b < 1e6) return Math.round(b / 1e3) + " KB/s";
+        if (b < 1e9) return (b / 1e6).toFixed(b < 1e7 ? 1 : 0) + " MB/s";
+        return (b / 1e9).toFixed(1) + " GB/s";
+    }
     Process {
         id: df
         command: ["df", "--output=pcent", "/"]
@@ -144,12 +185,12 @@ Scope {
     Timer { interval: 15 * 60000; running: gl.place !== null; repeat: true; onTriggered: gl.fetchWeather() }
     onOpenChanged: if (open && place && Date.now() - fetched > 10 * 60000) fetchWeather()
 
-    function get(url, done) {
+    function get(url, done, fail) {
         const x = new XMLHttpRequest();
         x.onreadystatechange = () => {
             if (x.readyState !== XMLHttpRequest.DONE) return;
             if (x.status === 200) { try { done(JSON.parse(x.responseText)); return; } catch (e) {} }
-            gl.wxError = "Weather unavailable";
+            fail(x.status);
         };
         x.open("GET", url);
         x.send();
@@ -159,19 +200,38 @@ Scope {
         get("https://api.open-meteo.com/v1/forecast?latitude=" + place.lat + "&longitude=" + place.lon
             + "&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,is_day"
             + "&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto&timeformat=unixtime"
-            + "&temperature_unit=" + unit, (j) => { gl.wx = j; gl.wxError = ""; gl.fetched = Date.now(); });
+            + "&temperature_unit=" + unit,
+            (j) => { gl.wx = j; gl.wxError = ""; gl.fetched = Date.now(); },
+            () => { gl.wxError = "Couldn't reach Open-Meteo"; });
     }
-    function setCity(name) {
-        name = name.trim();
-        if (!name) return;
-        get("https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" + encodeURIComponent(name), (j) => {
-            const r = j.results && j.results[0];
-            if (!r) { gl.wxError = "Couldn't find “" + name + "”"; return; }
-            gl.place = { name: r.name, lat: r.latitude, lon: r.longitude };
-            gl.editing = false; gl.wxError = "";
-            gl.save(); gl.fetchWeather();
-        });
+
+    // City search, as you type: "searching" while a request is out; then results, none, or an error
+    property string query: ""
+    property bool searching: false
+    property var results: []
+    property string searchError: ""
+    property int picked: 0                  // highlighted result (arrow keys, Enter)
+    property int seq: 0                     // drops answers to older queries
+    Timer { id: searchDelay; interval: 300; onTriggered: gl.search() }
+    function typed(t) {
+        query = t.trim(); results = []; searchError = ""; picked = 0;
+        searching = query.length >= 2;
+        if (searching) searchDelay.restart(); else searchDelay.stop();
     }
+    function search() {
+        const q = query, n = ++seq;
+        get("https://geocoding-api.open-meteo.com/v1/search?count=5&language=en&format=json&name=" + encodeURIComponent(q),
+            (j) => { if (n !== gl.seq) return; gl.searching = false; gl.results = j.results || []; },
+            () => { if (n !== gl.seq) return; gl.searching = false; gl.searchError = "Couldn't reach Open-Meteo. Check your connection."; });
+    }
+    function where(r) { return [r.admin1, r.country].filter(x => x && x !== r.name).join(", "); }
+    function choose(r) {
+        place = { name: r.name, lat: r.latitude, lon: r.longitude };
+        wx = null; wxError = ""; editing = false;
+        save(); fetchWeather();
+    }
+    property bool wantFocus: false
+    function startEditing() { editing = true; typed(""); wantFocus = true; }
     function toggleUnit() { unit = unit === "fahrenheit" ? "celsius" : "fahrenheit"; save(); fetchWeather(); }
 
     // WMO weather codes
@@ -389,27 +449,79 @@ Scope {
                                     visible: gl.place === null || gl.editing
                                     width: parent.width
                                     spacing: 8
-                                    Label { text: gl.place ? "Change the weather's city" : "Weather"; font.weight: Font.DemiBold }
-                                    Label { width: parent.width; wrapMode: Text.Wrap; color: Tide.soft; font.pixelSize: Tide.sizeSmall
-                                            text: "Type a city for the forecast. It's looked up with Open-Meteo, a free weather service." }
+                                    Item {
+                                        width: parent.width; height: 18
+                                        Label { text: gl.place ? "Weather location" : "Weather"; font.weight: Font.DemiBold }
+                                        Label { anchors.right: parent.right; visible: gl.place !== null; text: "Cancel"
+                                                color: cancelMouse.containsMouse ? Tide.fg : Tide.accent; font.pixelSize: Tide.sizeSmall
+                                                MouseArea { id: cancelMouse; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor; onClicked: gl.editing = false } }
+                                    }
                                     Rectangle {
                                         width: parent.width; height: 34; radius: Tide.radiusControl
                                         color: Tide.control; border.color: city.activeFocus ? Tide.accentLine : "transparent"
-                                        Glyph { id: pin; x: 10; anchors.verticalCenter: parent.verticalCenter; name: "map-pin"; color: Tide.dim; font.pixelSize: 14 }
+                                        Glyph {
+                                            id: pin; x: 10; anchors.verticalCenter: parent.verticalCenter
+                                            name: gl.searching ? "loader-circle" : "search"; color: Tide.dim; font.pixelSize: 14
+                                            RotationAnimation on rotation { running: gl.searching; from: 0; to: 360; duration: 900; loops: Animation.Infinite }
+                                            onNameChanged: if (name !== "loader-circle") rotation = 0
+                                        }
                                         TextInput {
                                             id: city
                                             anchors { left: pin.right; leftMargin: 8; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                                             color: Tide.fg; selectionColor: Tide.accentLine; clip: true
                                             font { family: Tide.font; pixelSize: Tide.size }
-                                            onAccepted: gl.setCity(text)
+                                            onTextEdited: gl.typed(text)
+                                            onAccepted: {
+                                                if (gl.results.length) gl.choose(gl.results[gl.picked]);
+                                                else if (gl.query.length >= 1 && !gl.searching) { gl.searching = true; gl.search(); }
+                                            }
+                                            Keys.onDownPressed: gl.picked = Math.min(gl.results.length - 1, gl.picked + 1)
+                                            Keys.onUpPressed: gl.picked = Math.max(0, gl.picked - 1)
                                             Keys.onEscapePressed: { if (gl.editing) gl.editing = false; else gl.close(); }
-                                            Text { visible: !city.text; text: "City, e.g. Lisbon"; color: Tide.faint; font: city.font
+                                            Connections {
+                                                target: gl
+                                                function onWantFocusChanged() { if (gl.wantFocus) { city.text = ""; city.forceActiveFocus(); gl.wantFocus = false; } }
+                                            }
+                                            Text { visible: !city.text; text: "Search for a city"; color: Tide.faint; font: city.font
                                                    anchors.verticalCenter: parent.verticalCenter }
                                             MouseArea { anchors.fill: parent; cursorShape: Qt.IBeamCursor
                                                         onPressed: (m) => { gl.editing = true; city.forceActiveFocus(); m.accepted = false; } }
                                         }
                                     }
-                                    Label { visible: gl.wxError !== ""; text: gl.wxError; color: Tide.warn; font.pixelSize: Tide.sizeSmall }
+                                    Label {     // what happened to the search
+                                        x: 2; width: parent.width - 4; wrapMode: Text.Wrap
+                                        visible: text !== ""
+                                        color: gl.searchError ? Tide.warn : Tide.dim; font.pixelSize: Tide.sizeSmall
+                                        text: gl.searchError ? gl.searchError
+                                            : gl.searching ? "Searching…"
+                                            : gl.query.length >= 2 && gl.results.length === 0 ? "No places match “" + gl.query + "”. Try a nearby city."
+                                            : gl.query === "" ? "Forecasts come from Open-Meteo, a free weather service."
+                                            : gl.query.length < 2 ? "Keep typing…" : ""
+                                    }
+                                    Column {
+                                        visible: gl.results.length > 0
+                                        width: parent.width
+                                        spacing: 2
+                                        Repeater {
+                                            model: gl.results
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                required property int index
+                                                width: parent.width; height: 40; radius: Tide.radiusControl
+                                                color: index === gl.picked ? Tide.hilite : "transparent"
+                                                Glyph { id: rPin; x: 10; anchors.verticalCenter: parent.verticalCenter; name: "map-pin"
+                                                        color: index === gl.picked ? Tide.accent : Tide.dim; font.pixelSize: 14 }
+                                                Column {
+                                                    anchors { left: rPin.right; leftMargin: 10; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                                    Label { width: parent.width; text: modelData.name; font.weight: Font.Medium }
+                                                    Label { width: parent.width; visible: text !== ""; text: gl.where(modelData); color: Tide.dim; font.pixelSize: 11 }
+                                                }
+                                                MouseArea { anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                            onEntered: gl.picked = index; onClicked: gl.choose(modelData) }
+                                            }
+                                        }
+                                    }
                                 }
 
                                 // the forecast
@@ -443,7 +555,7 @@ Scope {
                                             }
                                             MouseArea { id: placeMouse; anchors.fill: placeRow; anchors.margins: -4; hoverEnabled: true
                                                         cursorShape: Qt.PointingHandCursor
-                                                        onClicked: { city.text = ""; gl.editing = true; city.forceActiveFocus(); } }
+                                                        onClicked: gl.startEditing() }
                                         }
                                         Label {
                                             width: parent.width
@@ -451,7 +563,7 @@ Scope {
                                             text: gl.wxError ? gl.wxError
                                                 : gl.wx ? gl.wxText(gl.wx.current.weather_code) + " · H " + Math.round(gl.wx.daily.temperature_2m_max[0])
                                                           + "°  L " + Math.round(gl.wx.daily.temperature_2m_min[0]) + "°"
-                                                : "Loading…"
+                                                : "Loading the forecast…"
                                         }
                                     }
                                 }
@@ -475,17 +587,57 @@ Scope {
 
                         Card {
                             width: parent.width
-                            height: rings.height + 28
-                            Row {
-                                id: rings
-                                y: 14
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                spacing: Math.max(0, (parent.width - 28 - 4 * 76) / 3)
-                                Ring { value: gl.batteryPct; tint: gl.charging ? Tide.accent : gl.batteryPct < 15 ? Tide.crit : Tide.fg
-                                       icon: gl.charging ? "battery-charging" : "battery-medium"; label: "Battery" }
-                                Ring { value: gl.cpu; tint: Tide.accent; icon: "cpu"; label: "CPU" }
-                                Ring { value: gl.mem; tint: Tide.ok; icon: "memory-stick"; label: "Memory" }
-                                Ring { value: gl.disk; tint: Tide.warn; icon: "hard-drive"; label: "Disk" }
+                            height: sys.height + 28
+                            Column {
+                                id: sys
+                                x: 14; y: 14
+                                width: parent.width - 28
+                                spacing: 14
+                                Row {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    spacing: Math.max(0, (sys.width - 4 * 76) / 3)
+                                    Ring { value: gl.cpu; tint: gl.cpu > 85 ? Tide.warn : Tide.accent; icon: "cpu"; label: "CPU" }
+                                    Ring { value: gl.gpu; tint: Tide.accent; icon: "gpu"; label: "GPU" }
+                                    Ring { value: gl.mem; tint: gl.mem > 90 ? Tide.warn : Tide.ok; icon: "memory-stick"; label: "Memory" }
+                                    Ring { value: gl.disk; tint: gl.disk > 90 ? Tide.crit : Tide.warn; icon: "hard-drive"; label: "Disk" }
+                                }
+                                Rectangle { width: parent.width; height: 1; color: Tide.line }
+                                Item {      // network: rates now, and the last minute beside them
+                                    width: parent.width; height: 30
+                                    Canvas {
+                                        anchors { left: netText.right; leftMargin: 14; right: parent.right; top: parent.top; bottom: parent.bottom }
+                                        property var data: [gl.rxHist, gl.txHist]
+                                        onDataChanged: requestPaint()
+                                        onPaint: {
+                                            const c = getContext("2d");
+                                            c.reset();
+                                            const top = Math.max(1, ...gl.rxHist, ...gl.txHist);
+                                            const draw = (h, col) => {
+                                                if (h.length < 2) return;
+                                                c.beginPath();
+                                                for (let i = 0; i < h.length; i++) {
+                                                    const x = width - (h.length - 1 - i) * (width / 29), y = height - 2 - (height - 4) * h[i] / top;
+                                                    if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+                                                }
+                                                c.strokeStyle = col; c.lineWidth = 1.5; c.lineJoin = "round"; c.stroke();
+                                            };
+                                            draw(gl.txHist, Qt.rgba(245/255, 215/255, 122/255, 0.45));
+                                            draw(gl.rxHist, Qt.rgba(111/255, 211/255, 238/255, 0.6));
+                                        }
+                                    }
+                                    Row {
+                                        id: netText
+                                        x: 2; anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 6
+                                        Label { anchors.verticalCenter: parent.verticalCenter; text: "Network"; color: Tide.dim; font.pixelSize: Tide.sizeSmall }
+                                        Item { width: 4; height: 1 }
+                                        Glyph { anchors.verticalCenter: parent.verticalCenter; name: "arrow-down"; color: Tide.accent; font.pixelSize: 12 }
+                                        Label { anchors.verticalCenter: parent.verticalCenter; text: gl.rate(gl.rx); font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 } }
+                                        Item { width: 4; height: 1 }
+                                        Glyph { anchors.verticalCenter: parent.verticalCenter; name: "arrow-up"; color: Tide.warn; font.pixelSize: 12 }
+                                        Label { anchors.verticalCenter: parent.verticalCenter; text: gl.rate(gl.tx); font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 } }
+                                    }
+                                }
                             }
                         }
                     }
