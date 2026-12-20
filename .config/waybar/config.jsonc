@@ -7,16 +7,21 @@
     "margin-left": 0,
     "margin-right": 0,
     "spacing": 2,
-    // Restyle without a restart when style.css or a file it imports changes; quick settings
-    // rewrites tide/gen/bar-state.css as it opens and closes.
+    // Restyle without a restart when style.css or a file it imports changes; the panels
+    // rewrite tide/gen/bar-state.css as they open and close (quickshell/tide/shell.qml).
     "reload_style_on_change": true,
     "modules-left": [
         "hyprland/workspaces"
     ],
     "modules-center": [
-        "custom/clock",
-        "image#load"
+        "group/glance"
     ],
+    // The clock and the CPU/memory graphs both open the glance panel, so they hover as one
+    // block, and it stays highlighted while the panel is open (like the controls block).
+    "group/glance": {
+        "orientation": "horizontal",
+        "modules": [ "custom/clock", "image#load" ]
+    },
     "modules-right": [
         "group/apps",
         "custom/dot#apps",

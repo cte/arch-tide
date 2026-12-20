@@ -2,7 +2,7 @@
    Colours, fonts and the tooltip glass come from Tide's tokens:
    edit ~/.config/tide/tide.toml and run ~/.config/tide/apply.py --reload. */
 @import url("../tide/gen/waybar.css");
-/* Live state from quick settings: holds the controls block's highlight while it's open */
+/* Live state from the panels: holds the highlight on the block whose panel is open */
 @import url("../tide/gen/bar-state.css");
 
 * {
@@ -42,7 +42,11 @@ tooltip label { color: @fg; padding: 10px 14px; }
 }
 
 #custom-power { color: @fg-dim; font-size: 16px; }
-#custom-clock:hover, #image.load:hover { background: @hover; }
+/* Clock and graphs: one block with one hover wash, since both open the glance panel.
+   Inside a group they lose the 10px the bar gives each module, so the clock sets its own. */
+#glance { padding: 0; }
+#glance:hover { background: @hover; }
+#custom-clock { padding: 0 10px; margin-right: 2px; }   /* 2px: the gap the bar leaves between modules */
 #power:hover { background: @hover; }   /* the group around the icon: see config.jsonc */
 #power:hover #custom-power { color: @fg; }
 
