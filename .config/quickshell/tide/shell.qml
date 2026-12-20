@@ -14,6 +14,8 @@ import Quickshell
 import Quickshell.Io
 
 ShellRoot {
+    // tide/apply.py --reload: pick up a new gen/Tide.qml (token changes), keeping state
+    IpcHandler { target: "shell"; function reload(): void { Quickshell.reload(false); } }
     Notifications { id: notes; panelOpen: quick.open; sharing: privacy.sharing; onShowAll: if (!quick.open) quick.toggle() }
     // One panel at a time, as with macOS's menus
     QuickSettings { id: quick; notes: notes; onOpenChanged: if (open) { glance.close(); power.open = false; } }

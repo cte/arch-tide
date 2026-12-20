@@ -228,13 +228,13 @@ Scope {
 
     // ---- time and names --------------------------------------------------------------
     function untilText(ms) {              // "3:15 PM", or "tomorrow 8:00 AM"
-        const d = new Date(ms), t = d.toLocaleTimeString(Qt.locale(), Locale.ShortFormat);
+        const d = new Date(ms), t = Tide.time(d);
         return d.toDateString() === new Date().toDateString() ? t : "tomorrow " + t;
     }
     function clockTime(n) {               // "3:42 PM", or "Dec 18, 3:42 PM" before today
         const t = times[n.id];
         if (!t) return "";
-        const d = new Date(t), time = d.toLocaleTimeString(Qt.locale(), Locale.ShortFormat);
+        const d = new Date(t), time = Tide.time(d);
         return d.toDateString() === new Date().toDateString() ? time
              : d.toLocaleDateString(Qt.locale(), "MMM d") + ", " + time;
     }

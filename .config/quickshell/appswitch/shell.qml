@@ -25,6 +25,8 @@ import Quickshell.Io
 import Quickshell.Wayland
 
 ShellRoot {
+    // tide/apply.py --reload: pick up a new gen/Tide.qml (token changes), keeping state
+    IpcHandler { target: "shell"; function reload(): void { Quickshell.reload(false); } }
     id: root
 
     // ---- look: colours, radii, spacing, fonts and timing come from Tide.qml

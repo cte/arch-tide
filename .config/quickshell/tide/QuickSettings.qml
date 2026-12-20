@@ -307,7 +307,7 @@ Scope {
         Quickshell.execDetached([Quickshell.env("HOME") + "/.config/hypr/scripts/taildrop.py", "send", p.ip, p.name]);
     }
 
-    function timeOf(ms) { return new Date(ms).toLocaleTimeString(Qt.locale(), Locale.ShortFormat); }
+    function timeOf(ms) { return Tide.time(new Date(ms)); }
     function stayAwake(minutes) {
         awakeFor = minutes;
         awakeUntil = minutes ? Date.now() + minutes * 60000 : 0;

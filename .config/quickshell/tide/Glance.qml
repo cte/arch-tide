@@ -1,5 +1,7 @@
 // Glance: the panel under the bar's clock (Waybar custom/clock, on click).
 //   calendar   this month, today in the accent colour; ‹ › change month, the wheel too
+//   next up    the next events from your iCal calendars (agenda.py; the calendar links go in
+//              ~/.local/share/tide/calendars, outside the repo). Days with events get a dot.
 //   weather    now, today's high and low, and the next 5 hours, from Open-Meteo (free, no key).
 //              The city is searched for in the panel (Open-Meteo's geocoding, as you type)
 //              and kept, with °F/°C,
@@ -28,7 +30,7 @@ Scope {
     readonly property date shown: new Date(today.getFullYear(), today.getMonth() + shift, 1)
 
     // open first: readStats() reads disk and uptime only while open
-    function toggle() { if (open) close(); else { today = new Date(); shift = 0; editing = false; open = true; readStats(); } }
+    function toggle() { if (open) close(); else { today = new Date(); shift = 0; editing = false; open = true; readStats(); readAgenda(); } }
     // The city field takes keyboard focus; give it back when editing ends, so Esc works.
     onEditingChanged: if (!editing && open) box.forceActiveFocus()
     function close() { open = false; editing = false; }
@@ -70,10 +72,45 @@ Scope {
         for (let i = 0; i < weeks * 7; i++) {
             const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
             out.push({ day: d.getDate(), inMonth: d.getMonth() === first.getMonth(), weekend: d.getDay() === 0 || d.getDay() === 6,
-                       today: d.toDateString() === today.toDateString() });
+                       today: d.toDateString() === today.toDateString(), busy: !!busyDays[d.toDateString()] });
         }
         return out;
     }
+
+    // ---- next up (agenda.py) -------------------------------------------------------------
+    property var agenda: ({ configured: false, events: [], errors: [] })
+    readonly property var busyDays: {       // date string -> true, for the calendar's dots
+        const out = {};
+        for (const e of agenda.events) {
+            const d = new Date(e.start), end = new Date(Math.max(e.start, e.end - 1));
+            for (let i = 0; i < 40 && d <= end; i++) { out[d.toDateString()] = true; d.setDate(d.getDate() + 1); }
+        }
+        return out;
+    }
+    readonly property var nextUp: {
+        const now = Date.now();
+        return agenda.events.filter(e => e.end > now).slice(0, 3);
+    }
+    function readAgenda() { if (!agendaRead.running) agendaRead.running = true; }
+    Process {
+        id: agendaRead
+        command: [Quickshell.shellDir + "/agenda.py"]
+        stdout: StdioCollector {
+            onStreamFinished: { try { gl.agenda = JSON.parse(text); } catch (e) {} }
+        }
+    }
+    Component.onCompleted: readAgenda()
+    // "Now", "Today 3:00 PM", "Tomorrow", "Mon 10:00 AM", "Dec 30"
+    function whenText(e) {
+        const s = new Date(e.start), now = new Date();
+        if (e.start <= now.getTime()) return e.allDay ? "Today" : "Now";
+        const days = Math.round((new Date(s.getFullYear(), s.getMonth(), s.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
+        const day = days === 0 ? "Today" : days === 1 ? "Tomorrow"
+                  : days < 7 ? Qt.locale().dayName(s.getDay(), Locale.ShortFormat)
+                  : Qt.locale().monthName(s.getMonth(), Locale.ShortFormat) + " " + s.getDate();
+        return e.allDay ? day : day + " " + Tide.time(s);
+    }
+
     Timer {     // roll over at midnight while open
         interval: 60000; running: gl.open; repeat: true
         onTriggered: { const d = new Date(); if (d.toDateString() !== gl.today.toDateString()) gl.today = d; }
@@ -358,8 +395,8 @@ Scope {
         const h = wx.hourly, now = Date.now() / 1000, out = [];
         for (let i = 0; i < h.time.length && out.length < 5; i++) {
             if (h.time[i] <= now) continue;
-            const d = new Date(h.time[i] * 1000), hr = d.getHours();
-            out.push({ label: (hr % 12 || 12) + (hr < 12 ? " AM" : " PM"), icon: wxIcon(h.weather_code[i], h.is_day[i]),
+            const d = new Date(h.time[i] * 1000);
+            out.push({ label: Tide.hour(d), icon: wxIcon(h.weather_code[i], h.is_day[i]),
                        temp: Math.round(h.temperature_2m[i]) + "°" });
         }
         return out;
@@ -514,6 +551,12 @@ Scope {
                                         visible: modelData.today && modelData.inMonth
                                         color: Tide.accent
                                     }
+                                    Rectangle {     // a day with events
+                                        visible: modelData.busy && modelData.inMonth && !modelData.today
+                                        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 3 }
+                                        width: 4; height: 4; radius: 2
+                                        color: Tide.accent
+                                    }
                                     Label {
                                         anchors.centerIn: parent
                                         text: modelData.day
@@ -523,6 +566,37 @@ Scope {
                                              : !modelData.inMonth ? Tide.faint
                                              : modelData.weekend ? Tide.soft : Tide.fg
                                     }
+                                }
+                            }
+                        }
+
+                        // next up
+                        Item { width: 1; height: 6 }
+                        Label { x: 4; text: "NEXT UP"; color: Tide.faint; font.pixelSize: 11; font.weight: Font.DemiBold
+                                font.letterSpacing: 0.6 }
+                        Label {
+                            x: 4; width: parent.width - 8
+                            visible: gl.nextUp.length === 0
+                            wrapMode: Text.Wrap
+                            text: !gl.agenda.configured ? "Add an iCal link to ~/.local/share/tide/calendars to see your events here."
+                                  : gl.agenda.errors.length ? "Couldn't read a calendar: " + gl.agenda.errors[0]
+                                  : "Nothing in the next few weeks"
+                            color: Tide.dim; font.pixelSize: Tide.sizeSmall
+                        }
+                        Repeater {
+                            model: gl.nextUp
+                            delegate: Row {
+                                required property var modelData
+                                x: 4; width: cal.width - 8; spacing: 10
+                                Rectangle { width: 3; height: evCol.height; radius: 1.5
+                                            color: modelData.start <= Date.now() ? Tide.accent : Tide.accentLine }
+                                Column {
+                                    id: evCol
+                                    width: parent.width - 13; spacing: 1
+                                    Label { width: parent.width; text: modelData.title; elide: Text.ElideRight
+                                            font.pixelSize: Tide.sizeSmall; font.weight: Font.Medium }
+                                    Label { width: parent.width; elide: Text.ElideRight; color: Tide.dim; font.pixelSize: 11
+                                            text: gl.whenText(modelData) + (modelData.location ? "  ·  " + modelData.location : "") }
                                 }
                             }
                         }

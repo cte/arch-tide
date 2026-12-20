@@ -35,6 +35,8 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 
 ShellRoot {
+    // tide/apply.py --reload: pick up a new gen/Tide.qml (token changes), keeping state
+    IpcHandler { target: "shell"; function reload(): void { Quickshell.reload(false); } }
     id: root
 
     // ---- look (Tide) -----------------------------------------------------------

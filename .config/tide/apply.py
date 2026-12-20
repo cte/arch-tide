@@ -64,6 +64,8 @@ def main():
         for k in ("size", "size_small", "size_title", "mono_size"):
             ft[k] = round(ft[k] * scale)
         s["row_height"] = round(s["row_height"] * scale)
+    clk = {"hours": 12, "seconds": False, "weekday": True, **t.get("clock", {})}
+    h24 = int(clk["hours"]) == 24
     reduce_motion = bool(acc.get("reduce_motion"))
     if reduce_motion:
         m.update(fast=0, normal=0, slow=0)
@@ -126,6 +128,7 @@ $fieldedge = {hl(c['accent'], 0.22)}
 $critedge  = {hl(c['crit'], 0.7)}
 $placehex  = {c['fg'].lstrip('#')}{round(0.42 * 255):02x}
 $tidebg    = {os.path.join(HERE, 'boot', 'plymouth', 'bg.png')}
+$clockfmt  = {"%H:%M" if h24 else "%-I:%M"}
 """)
 
     # ---- Ghostty
@@ -230,6 +233,17 @@ Singleton {{
     readonly property int normal: {m['normal']}
     readonly property int slow:   {m['slow']}
     readonly property var curve:  [{curve}, 1, 1]   // Easing.BezierSpline control points
+
+    // [clock]: times in panels and notifications, "1:51 PM" or "13:51"
+    readonly property bool clock24: {"true" if h24 else "false"}
+    function time(d) {{
+        const h = d.getHours(), m = String(d.getMinutes()).padStart(2, "0");
+        return clock24 ? String(h).padStart(2, "0") + ":" + m : (h % 12 || 12) + ":" + m + (h < 12 ? " AM" : " PM");
+    }}
+    function hour(d) {{          // an hour on its own: "3 PM" or "15"
+        const h = d.getHours();
+        return clock24 ? String(h).padStart(2, "0") : (h % 12 || 12) + (h < 12 ? " AM" : " PM");
+    }}
 }}
 """)
 
@@ -238,6 +252,7 @@ Singleton {{
     run("gsettings", "set", "org.gnome.desktop.interface", "cursor-size", str(cur["size"]))
     run("gsettings", "set", "org.gnome.desktop.interface", "text-scaling-factor", f"{scale:g}")
     run("gsettings", "set", "org.gnome.desktop.interface", "enable-animations", "false" if reduce_motion else "true")
+    run("gsettings", "set", "org.gnome.desktop.interface", "clock-format", "24h" if h24 else "12h")
     icons = os.path.expanduser("~/.icons/default")
     os.makedirs(icons, exist_ok=True)
     with open(os.path.join(icons, "index.theme"), "w", encoding="utf-8") as f:
@@ -311,7 +326,10 @@ def reload():
     # its scripts' watchers. Start it only if it isn't running.
     if subprocess.run(["pkill", "-USR2", "-x", "waybar"]).returncode != 0:
         run("hyprctl", "dispatch", 'hl.dsp.exec_cmd("waybar")')
-    print("reloaded Hyprland, Ghostty, Waybar")
+    # Quickshell panels: Tide.qml is generated, so its change isn't seen as an edit
+    for shell in ("tide", "launcher", "appswitch", "overview"):
+        subprocess.run(["qs", "-c", shell, "ipc", "call", "shell", "reload"], capture_output=True)
+    print("reloaded Hyprland, Ghostty, Waybar, Quickshell")
 
 
 if __name__ == "__main__":

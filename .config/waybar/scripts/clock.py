@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Waybar clock: "Fri Dec 18  ·  1:51 AM", date dimmer than the time.
 
+[clock] in tide.toml: hours = 24 gives "13:51", seconds = true adds ":07", weekday = false
+drops "Fri".
+
 Waybar's own clock always pads hours and days with a zero ("01:51", "Dec 05"), so this
 script writes the text instead. Runs continuously as a custom module (return-type json).
 Clicking the clock opens the glance panel (quickshell/tide/Glance.qml), which has the calendar.
@@ -15,6 +18,7 @@ from datetime import datetime
 with open(os.path.expanduser("~/.config/tide/gen/tide.json"), encoding="utf-8") as f:
     TIDE = json.load(f)
 A = TIDE["alpha"]
+CLOCK = {"hours": 12, "seconds": False, "weekday": True, **TIDE.get("clock", {})}
 
 DATE_ALPHA = f"{round(A['dim'] * 100)}%"
 TIME_ALPHA = "85%"
@@ -22,8 +26,12 @@ SEP = "  ·  "
 
 
 def text(now):
-    d = f"{now:%a %b} {now.day}"
-    t = f"{now.hour % 12 or 12}:{now:%M %p}"
+    d = f"{now:%a %b} {now.day}" if CLOCK["weekday"] else f"{now:%b} {now.day}"
+    sec = f":{now:%S}" if CLOCK["seconds"] else ""
+    if int(CLOCK["hours"]) == 24:
+        t = f"{now:%H:%M}{sec}"
+    else:
+        t = f"{now.hour % 12 or 12}:{now:%M}{sec} {now:%p}"
     return (f"<span alpha='{DATE_ALPHA}'>{d}{SEP}</span>"
             f"<span alpha='{TIME_ALPHA}' font_features='tnum'>{t}</span>")
 

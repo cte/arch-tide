@@ -81,6 +81,12 @@ reduce_motion = false   # panels appear at once and Hyprland's animations are of
 text_scale    = 1.0     # larger text: 1.15 or 1.3 scales the bar, panels, terminal and GTK apps
 high_contrast = false   # near-opaque glass, stronger edges, brighter secondary text
 
+[clock]
+# The bar's clock, the lock screen, the panels' times and GTK apps
+hours   = 12      # 12 ("1:51 PM") or 24 ("13:51")
+seconds = false   # the bar's clock shows seconds
+weekday = true    # the bar's date starts with the weekday ("Fri Dec 18")
+
 [terminal]
 # Ghostty's 16 colours: normal, then bright
 palette = [
