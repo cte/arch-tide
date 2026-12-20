@@ -12,7 +12,8 @@
 // Mouse:       click goes to a window · drag one onto a workspace in the strip to move it
 //              there · middle-click closes it · click the background to leave
 // Keys:        type to pick out windows by name (Backspace, Esc clears) · arrows move ·
-//              Enter goes to the window · 1–9 switch workspace · Esc closes
+//              Enter goes to the window · 1–9 switch workspace · Shift+1–9 moves the selected
+//              window there · Cmd+W or Delete closes it · Esc closes
 // Run with:    qs -c overview
 //
 // Pictures are taken when the overview opens, again when Hyprland says a window opened,
@@ -218,6 +219,11 @@ ShellRoot {
         return out;
     }
 
+    // Classes of the windows on the scratchpad (Super+S), for its card at the end of the strip.
+    readonly property var scratch: Hyprland.toplevels.values.map(t => t.lastIpcObject)
+        .filter(o => o && o.workspace && o.workspace.name === "special:magic" && o.class)
+        .map(o => o.class)
+
     // ---- grid layout -------------------------------------------------------------------
     // One scale for every window (so their sizes stay in proportion), with the column
     // count that lets them be largest. Returns a rect per window, in panel coordinates.
@@ -352,6 +358,15 @@ ShellRoot {
     }
 
     // ---- acting on one window ------------------------------------------------------------------
+    // Shift+digit arrives as the shifted symbol; the digit is what's wanted (US layout, else
+    // the native key's digit text)
+    function shiftDigit(ev) {
+        const syms = [Qt.Key_Exclam, Qt.Key_At, Qt.Key_NumberSign, Qt.Key_Dollar, Qt.Key_Percent,
+                      Qt.Key_AsciiCircum, Qt.Key_Ampersand, Qt.Key_Asterisk, Qt.Key_ParenLeft];
+        const i = syms.indexOf(ev.key);
+        if (i >= 0) return i + 1;
+        return ev.key >= Qt.Key_1 && ev.key <= Qt.Key_9 ? ev.key - Qt.Key_0 : 0;
+    }
     function moveToWorkspace(address, ws) {
         Hyprland.dispatch(`hl.dsp.window.move({ workspace = "${ws}", follow = false, window = "address:${address}" })`);
         recapture.restart();
@@ -504,6 +519,14 @@ ShellRoot {
                     const w = root.windows[root.selected];
                     if (w && root.matches(w)) root.close(w.address);
                 }
+                else if ((k === Qt.Key_W && (ev.modifiers & Qt.ControlModifier)) || k === Qt.Key_Delete) {
+                    const w = root.windows[root.selected];          // Cmd+W (the Cmd-position key sends Ctrl)
+                    if (w && root.matches(w)) root.closeWindow(w.address);
+                }
+                else if (!typing && (ev.modifiers & Qt.ShiftModifier) && root.shiftDigit(ev) > 0) {
+                    const w = root.windows[root.selected];          // Shift+1–9: send it to that workspace
+                    if (w && root.matches(w)) root.moveToWorkspace(w.address, root.shiftDigit(ev));
+                }
                 else if (k === Qt.Key_Backspace) root.filter = root.filter.slice(0, -1);
                 else if (k === Qt.Key_Left)  root.move(-1, 0);
                 else if (k === Qt.Key_Right || k === Qt.Key_Tab) root.move(1, 0);
@@ -655,6 +678,51 @@ ShellRoot {
                             }
                         }
                     }
+                }
+            }
+            // The scratchpad, while it holds windows: its apps' marks; a click shows it.
+            Item {
+                id: scratchPill
+                visible: root.scratch.length > 0
+                width: 120; height: root.miniH + 30
+                Rectangle {
+                    width: parent.width; height: root.miniH
+                    radius: 18
+                    scale: scratchMouse.containsMouse ? 1.03 : 1
+                    Behavior on scale { NumberAnimation { duration: Tide.normal; easing.type: Easing.OutCubic } }
+                    color: scratchMouse.containsMouse ? Qt.rgba(20/255, 64/255, 80/255, 0.78) : Qt.rgba(10/255, 36/255, 46/255, 0.72)
+                    border.width: 1
+                    border.color: Qt.rgba(111/255, 211/255, 238/255, 0.16)
+                    Grid {
+                        anchors.centerIn: parent
+                        columns: 2; spacing: 10
+                        Repeater {
+                            model: [...new Set(root.scratch)].slice(0, 4)
+                            delegate: Image {
+                                required property var modelData
+                                width: 22; height: 22
+                                source: root.markFor(modelData)
+                                sourceSize { width: 66; height: 66 }
+                                fillMode: Image.PreserveAspectFit
+                                opacity: 0.85
+                            }
+                        }
+                    }
+                    MouseArea {
+                        id: scratchMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        onClicked: {
+                            Hyprland.dispatch(`hl.dsp.workspace.toggle_special("magic")`);
+                            root.close("");
+                        }
+                    }
+                }
+                Text {
+                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 4 }
+                    text: "Scratchpad"
+                    color: Tide.dim
+                    font { family: Tide.font; pixelSize: Tide.sizeSmall; weight: Font.DemiBold }
                 }
             }
         }

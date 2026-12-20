@@ -84,10 +84,13 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Alt+M | Minimize (listed last in the switcher; pick it to bring it back) |
 | Super+Shift+V | Clipboard history (Enter copies, Alt+⌫ deletes) |
 | Super+Ctrl+↑, or 3-finger swipe up | Mission Control (Super+Ctrl+↓, a swipe down or Esc closes) |
+| …then Alt+W or Delete / Shift+1…9 | Close the selected window / send it to that workspace |
 | Super+Q / E | Terminal / files (Yazi) |
 | Super+` | Drop-down terminal |
 | Super+C | Close window |
-| Super+F / V | Fullscreen / float |
+| Super+F / V | Fullscreen / float (a window that starts floating is centred) |
+| Super+Shift+F / Shift+C | Maximize, keeping the bar / centre a floating window |
+| Super+R | Resize with arrows or H/J/K/L (+Shift: bigger steps), Enter or Esc ends it |
 | Super+T / P | Flip the split / pseudotile |
 | Super+Escape | Lock |
 | Super+1…0 (+Shift) | Go to workspace (move window there) |
