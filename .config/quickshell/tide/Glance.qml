@@ -27,7 +27,10 @@ Scope {
     property int shift: 0                  // months from this one
     readonly property date shown: new Date(today.getFullYear(), today.getMonth() + shift, 1)
 
-    function toggle() { if (open) close(); else { today = new Date(); shift = 0; editing = false; readStats(); open = true; } }
+    // open first: readStats() reads disk and uptime only while open
+    function toggle() { if (open) close(); else { today = new Date(); shift = 0; editing = false; open = true; readStats(); } }
+    // The city field takes keyboard focus; give it back when editing ends, so Esc works.
+    onEditingChanged: if (!editing && open) box.forceActiveFocus()
     function close() { open = false; editing = false; }
 
     IpcHandler {

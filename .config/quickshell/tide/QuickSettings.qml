@@ -53,6 +53,8 @@ Scope {
         open = true;
     }
     function close() { open = false; pskFor = ""; }
+    // The password field takes keyboard focus; give it back when it goes, so Esc works.
+    onPskForChanged: if (pskFor === "" && open) box.forceActiveFocus()
     function back() { if (page !== "main") { page = "main"; pskFor = ""; } else close(); }
 
     // Also from a shell:  qs -c tide ipc call quick toggle   (or: open wifi | bt | sound | power)
@@ -165,7 +167,8 @@ Scope {
     }
 
     // ---- stay awake: a logind idle inhibitor, which hypridle honours -----------------
-    property bool awake: false
+    PersistentProperties { id: persist; reloadableId: "quick"; property bool awake: false }   // survives config reloads
+    property alias awake: persist.awake
     Process {
         running: qs.awake
         command: ["systemd-inhibit", "--what=idle", "--who=Tide", "--why=Stay awake (quick settings)", "sleep", "infinity"]
@@ -217,16 +220,25 @@ Scope {
         : volume < 0.34 ? "volume" : volume < 0.67 ? "volume-1" : "volume-2"
 
     // ---- brightness ------------------------------------------------------------------
-    readonly property string backlight: "amdgpu_bl1"
+    // On the same perceptual curve as the brightness keys and the OSD (brightnessctl -e4:
+    // the slider shows cur/max to the 1/4). Hidden on machines with no backlight.
     property real brightness: 0
+    property bool hasBacklight: false
     Process {
         id: brightRead
-        command: ["brightnessctl", "-d", qs.backlight, "-m"]
-        stdout: StdioCollector { onStreamFinished: qs.brightness = (parseInt(text.split(",")[3]) || 0) / 100 }
+        command: ["brightnessctl", "-c", "backlight", "-m"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const f = text.trim().split(",");
+                const cur = parseInt(f[2]), max = parseInt(f[4]);
+                qs.hasBacklight = max > 0;
+                if (max > 0) qs.brightness = Math.pow(cur / max, 0.25);
+            }
+        }
     }
     function setBrightness(v) {
-        brightness = Math.max(0.01, v);
-        Quickshell.execDetached(["brightnessctl", "-d", backlight, "-q", "set", Math.round(brightness * 100) + "%"]);
+        brightness = Math.max(0.05, v);
+        Quickshell.execDetached(["brightnessctl", "-c", "backlight", "-e4", "-q", "set", Math.round(brightness * 100) + "%"]);
     }
 
     // ---- now playing -----------------------------------------------------------------
@@ -521,7 +533,8 @@ Scope {
                                 onOpened: qs.page = "sound"
                             }
                             Slider {
-                                width: parent.width; icon: qs.brightness < 0.4 ? "sun-dim" : "sun"; value: qs.brightness
+                                width: parent.width; icon: qs.brightness < 0.6 ? "sun-dim" : "sun"; value: qs.brightness
+                                visible: qs.hasBacklight
                                 onMoved: (v) => qs.setBrightness(v)
                             }
                         }

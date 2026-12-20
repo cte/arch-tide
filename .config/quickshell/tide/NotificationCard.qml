@@ -170,7 +170,7 @@ Rectangle {
                     Text { id: label; anchors.centerIn: parent; text: modelData.text; color: Tide.fg
                            font { family: Tide.font; pixelSize: Tide.sizeSmall } }
                     MouseArea { id: aMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                onClicked: { modelData.invoke(); if (card.n && !card.n.resident) card.n.dismiss(); } }
+                                onClicked: modelData.invoke() }   // closes it unless it's resident
                 }
             }
         }

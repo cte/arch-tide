@@ -23,13 +23,21 @@ import Quickshell.Wayland
 Scope {
     id: notifs
 
-    property bool dnd: false
+    // Kept across config reloads (saving these files), which would otherwise turn Do not
+    // disturb off and make every notification's time read "now".
+    PersistentProperties {
+        id: persist
+        reloadableId: "notifications"
+        property bool dnd: false
+        property var times: ({})
+    }
+    property alias dnd: persist.dnd
     property bool panelOpen: false        // quick settings is showing the list
     readonly property int maxPopups: 3
 
     // newest first
     readonly property var list: server.trackedNotifications.values.slice().reverse()
-    property var times: ({})              // notification id -> when it arrived (ms)
+    property alias times: persist.times   // notification id -> when it arrived (ms)
     property var popups: []               // notifications currently popped up, newest first
     property real now: Date.now()
     Timer { interval: 30000; running: true; repeat: true; onTriggered: notifs.now = Date.now() }
@@ -127,9 +135,8 @@ Scope {
     // ---- clicking a notification: its default action, else focus the app's window -------
     function activate(n) {
         const def = n.actions.find(a => a.identifier === "default");
-        if (def) def.invoke();
-        else focusApp(n);
-        if (!n.resident) n.dismiss();
+        if (def) def.invoke();                 // invoking closes it unless it's resident
+        else { focusApp(n); if (!n.resident) n.dismiss(); }
     }
     // Many apps (Ghostty, Slack, Chrome) don't raise themselves on Wayland, so ask Hyprland.
     function focusApp(n) {
@@ -175,7 +182,9 @@ Scope {
                 NumberAnimation { property: "x"; from: 24; to: 0; duration: Tide.normal; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve }
             }
             Repeater {
-                model: notifs.popups
+                // ScriptModel keeps the cards that stay, so a new arrival doesn't restart
+                // the others' timers or replay their slide-in.
+                model: ScriptModel { values: notifs.popups }
                 delegate: NotificationCard {
                     id: pc
                     required property var modelData

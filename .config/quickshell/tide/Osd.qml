@@ -56,7 +56,7 @@ Scope {
     // perceptual curve, so show the level on that curve too (cur/max to the 1/4).
     Process {
         id: readBrightness
-        command: ["brightnessctl", "-d", "amdgpu_bl1", "-m"]
+        command: ["brightnessctl", "-c", "backlight", "-m"]
         stdout: StdioCollector {
             onStreamFinished: {
                 const f = text.trim().split(",");
