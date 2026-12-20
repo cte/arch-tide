@@ -9,6 +9,7 @@
 # For testing: RFKILL_DIR, a fake /sys/class/rfkill; RFKILL_EVENTS, a file to follow for events.
 
 dir=${RFKILL_DIR:-/sys/class/rfkill}
+icon=$(dirname "$(readlink -f "$0")")/airplane.png     # the bar's paper plane, in white
 events() { if [ -n "$RFKILL_EVENTS" ]; then tail -n0 -f "$RFKILL_EVENTS"; else stdbuf -oL rfkill event; fi; }
 
 # "on" when there is at least one radio and none of them is on
@@ -37,7 +38,7 @@ blocked() {
 
 show() {
     if [ "$1" = on ]; then
-        printf '%s\n' '{"text": "󰀝", "class": "on", "tooltip": "Airplane mode: Wi-Fi and Bluetooth are off\nClick (or press F10) to turn them back on"}'
+        printf '%s\n' '{"text": "", "class": "on", "tooltip": "Airplane mode: Wi-Fi and Bluetooth are off\nClick (or press F10) to turn them back on"}'
     else
         printf '%s\n' '{"text": "", "class": "off"}'
     fi
@@ -47,14 +48,14 @@ notify() {
     local body
     if [ "$1" = on ]; then
         body="Wi-Fi and Bluetooth are off. Press F10 again, or click the plane in the bar, to turn them back on."
-        notify-send -a "Airplane mode" -i airplane-mode-symbolic \
+        notify-send -a "Airplane mode" -i "$icon" \
             -h string:x-canonical-private-synchronous:airplane "Airplane mode on" "$body"
     else
         # Turning Wi-Fi back on from its menu leaves Bluetooth off: say so
         local still; still=$(blocked)
         body="Wi-Fi and Bluetooth are back on."
         [ -n "$still" ] && body="$still is still off. To turn it on too, run: rfkill unblock all"
-        notify-send -a "Airplane mode" -i airplane-mode-disabled-symbolic \
+        notify-send -a "Airplane mode" -i "$icon" \
             -h string:x-canonical-private-synchronous:airplane "Airplane mode off" "$body"
     fi
 }
