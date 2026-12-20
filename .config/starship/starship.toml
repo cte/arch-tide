@@ -1,9 +1,9 @@
 "$schema" = 'https://starship.rs/config-schema.json'
 
 # Colours: [palettes.tide] comes from tide.toml. tide/apply.py writes gen/starship.toml
-# (this file plus the palette), which .zshrc points Starship at: rerun apply.py after
-# editing this file.
-palette = 'tide'
+# (this file plus `palette = 'tide'` and the palette), which .zshrc points Starship at:
+# rerun apply.py after editing this file. This file doesn't name the palette itself, so a
+# shell still pointed here gets Starship's default colours instead of a missing-palette warning.
 
 format = """
 $git_branch$git_status\

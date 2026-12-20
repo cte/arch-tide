@@ -139,6 +139,7 @@ export FZF_DEFAULT_OPTS="--color=bg:-1,bg+:{sh['hover']},fg:{p[7]},fg+:{c['fg']}
     with open(os.path.join(HERE, "..", "starship", "starship.toml"), encoding="utf-8") as f:
         prompt = f.read()
     write("starship.toml", f"""# {HEADER}: ~/.config/starship/starship.toml plus [palettes.tide]
+palette = 'tide'
 {prompt.rstrip()}
 
 [palettes.tide]
