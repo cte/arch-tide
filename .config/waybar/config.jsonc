@@ -16,16 +16,30 @@
     ],
     "modules-right": [
         "group/apps",
-        "custom/awake",
-        "pulseaudio",
-        "backlight",
-        "network",
-        "bluetooth",
-        "power-profiles-daemon",
-        "custom/airplane",
-        "battery",
+        "custom/dot#apps",
+        "group/controls",
+        "custom/dot#power",
         "custom/power"
     ],
+    // Every icon here opens quick settings, so they hover as one block (like macOS's
+    // Control Center) instead of each looking like its own control. Scrolling over
+    // volume or brightness still sets it directly.
+    "group/controls": {
+        "orientation": "horizontal",
+        "modules": [
+            "custom/awake",
+            "pulseaudio",
+            "backlight",
+            "network",
+            "bluetooth",
+            "power-profiles-daemon",
+            "custom/airplane",
+            "battery"
+        ]
+    },
+    // Dots between the app tray, the controls block and power (drawn in style.css)
+    "custom/dot#apps":  { "format": " ", "tooltip": false },
+    "custom/dot#power": { "format": " ", "tooltip": false },
     "hyprland/workspaces": {
         "on-click": "activate",
         "sort-by-number": true,
@@ -94,12 +108,13 @@
         "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
     // Airplane mode: a plane only while every radio is off (F10 switches them all, with
-    // nothing on screen); notifies as it turns on and off. Click turns them back on.
+    // nothing on screen); notifies as it turns on and off. Click: quick settings, like the
+    // rest of the block (its airplane toggle turns the radios back on).
     "custom/airplane": {
         "exec": "~/.config/waybar/scripts/airplane.sh",
         "return-type": "json",
         "restart-interval": 5,
-        "on-click": "rfkill unblock all"
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
     "power-profiles-daemon": {
         "format": "{icon}",

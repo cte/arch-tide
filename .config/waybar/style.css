@@ -40,7 +40,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
 }
 
 #custom-power { color: @fg-dim; font-size: 16px; }
-#custom-clock:hover, #image.load:hover, #battery:hover { background: @hover; }
+#custom-clock:hover, #image.load:hover { background: @hover; }
 #custom-power:hover { background: alpha(@crit, 0.25); color: @fg; }
 
 /* Workspaces: hairline dashes; the active one is longer, teal, softly glowing */
@@ -74,14 +74,17 @@ tooltip label { color: @fg; padding: 10px 14px; }
 /* CPU and memory sparklines beside the clock (image#load) */
 #image.load { padding: 0 6px; }   /* 6px all round inside the hover wash (28px tall, image 16px) */
 
-/* System controls: always shown, each with the hover wash the battery has */
-#custom-awake, #pulseaudio, #backlight, #network, #bluetooth, #power-profiles-daemon {
+/* System controls: one block that shares a single hover wash, since any of them opens
+   quick settings. Each keeps 1px either side: the 2px module spacing the bar uses elsewhere. */
+#controls { padding: 0; }
+#controls:hover { background: @hover; }
+#custom-awake, #pulseaudio, #backlight, #network, #bluetooth, #power-profiles-daemon,
+#custom-airplane, #battery {
     padding: 0 7px;
+    margin: 0 1px;
     font-size: 16px;
 }
-#custom-awake:hover, #pulseaudio:hover, #backlight:hover, #network:hover, #bluetooth:hover,
-#power-profiles-daemon:hover, #custom-airplane:hover { background: @hover; }
-#custom-awake { color: @fg-dim; padding: 0; margin-left: -3px; }   /* custom modules draw wider: this keeps the 32px step */
+#custom-awake { color: @fg-dim; }
 #custom-awake.on { color: @accent; }
 #bluetooth.off, #bluetooth.disabled { color: @fg-dim; }
 #bluetooth.connected { color: @accent; }
@@ -90,13 +93,22 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #power-profiles-daemon.power-saver { color: @accent; }
 
 /* Airplane mode: shown only while it is on */
-#custom-airplane { font-size: 16px; padding: 0 7px; color: @warn; }
+#custom-airplane { color: @warn; }
 
 /* Battery: icon only until low */
-#battery { font-size: 16px; padding: 0 4px 0 7px; }   /* 4px right: power carries 10px of its own, so the step stays 32px */
 #battery.charging, #battery.plugged { color: @accent; }
 #battery.warning:not(.charging) { color: @warn; }
 #battery.critical:not(.charging) { color: @fg; background: alpha(@crit, 0.55); }
+
+/* Dots between the app tray, the controls block and power: 3px across, with room on both
+   sides so a hover wash never crowds them. A gradient, so the dot sits exactly on the
+   icons' centre line at any scale. */
+#custom-dot {
+    min-width: 4px;   /* plus the 10px each side every right-hand module has */
+    padding: 0;
+    font-size: 0;
+    background-image: radial-gradient(circle 2px at center, alpha(@fg, 0.38) 1.2px, alpha(@fg, 0) 1.9px);
+}
 
 /* App drawer: a quiet trigger icon; hovering slides the tray out and the group shares one wash */
 #apps { padding: 0 5px 0 8px; }   /* 5px on the right: grid to caffeine is the same 32px step as the icons after it */
