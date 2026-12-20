@@ -2,6 +2,7 @@
 // Tide's small pop-ups, in one Quickshell process: run with  qs -c tide
 //   Osd.qml        volume / brightness / mic pill
 //   PowerMenu.qml  power menu (Waybar's power button)
+//   BatteryWatch.qml  low-battery warnings at 20, 10 and 5 %
 //   QuickSettings.qml  quick settings (the bar's system icons)
 //   Glance.qml     calendar, weather and system rings (the bar's clock)
 //   Notifications.qml  notification pop-ups and history; NotificationCard.qml
@@ -17,6 +18,7 @@ ShellRoot {
     Glance { id: glance; onOpenChanged: if (open) quick.close() }
     Osd { quiet: quick.open }      // the panel's own sliders show the level while it is open
     PowerMenu { id: power }
+    BatteryWatch {}
 
     // The bar keeps the block that opened a panel highlighted while it's open, like macOS's
     // menu bar: the controls for quick settings, the clock and graphs for glance, the power
