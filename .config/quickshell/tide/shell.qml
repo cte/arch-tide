@@ -16,19 +16,25 @@ ShellRoot {
     QuickSettings { id: quick; notes: notes; onOpenChanged: if (open) glance.close() }
     Glance { id: glance; onOpenChanged: if (open) quick.close() }
     Osd { quiet: quick.open }      // the panel's own sliders show the level while it is open
-    PowerMenu {}
+    PowerMenu { id: power }
 
     // The bar keeps the block that opened a panel highlighted while it's open, like macOS's
-    // menu bar: the controls for quick settings, the clock and graphs for glance. Waybar
-    // restyles itself when tide/gen/bar-state.css changes (reload_style_on_change; its
-    // style.css imports the file). One file for both panels: they never open together.
+    // menu bar: the controls for quick settings, the clock and graphs for glance, the power
+    // button for the power menu. Waybar restyles itself when tide/gen/bar-state.css changes
+    // (reload_style_on_change; its style.css imports the file).
     FileView { id: barState; path: Quickshell.env("HOME") + "/.config/tide/gen/bar-state.css"; preload: false; printErrors: false }
     function tellBar() {
-        barState.setText(quick.open  ? "#controls { background: @hover; }\n"
-                       : glance.open ? "#glance { background: @hover; }\n"
-                       : "/* No panel open. Written by quickshell/tide/shell.qml */\n");
+        const lit = [];
+        if (quick.open)  lit.push("#controls");
+        if (glance.open) lit.push("#glance");
+        if (power.open)  lit.push("#power");
+        barState.setText(lit.length ? lit.join(", ") + " { background: @hover; }\n"
+                                      // the power icon is dim at rest and brightens on hover
+                                      + (power.open ? "#power #custom-power { color: @fg; }\n" : "")
+                                    : "/* No panel open. Written by quickshell/tide/shell.qml */\n");
     }
     Connections { target: quick;  function onOpenChanged() { tellBar(); } }
     Connections { target: glance; function onOpenChanged() { tellBar(); } }
+    Connections { target: power;  function onOpenChanged() { tellBar(); } }
     Component.onCompleted: tellBar()
 }
