@@ -101,7 +101,8 @@ ShellRoot {
     property int    selected: 0          // index into root.selectable
     property var    items: []            // rows: {type:"header",label} | {type:"app"|"win"|"cmd", ...}
     property var    selectable: []       // indices of non-header rows in items
-    property string mode: "apps"         // "apps" (apps and commands), "clip" (clipboard history) or "emoji"
+    property string mode: "apps"         // "apps" (apps and commands), "clip" (clipboard history), "emoji",
+                                         // or "wsname" (the query names the workspace you're on)
     property var    clips: []            // clipboard history: {id, line, name, image, info}
     property bool   clipsLoaded: false
 
@@ -126,6 +127,8 @@ ShellRoot {
           action: "emoji" },
         { name: "Capture…",         glyph: 0xE064, keywords: "screenshot capture record screen recording timer delay ocr",
           cmd: ["qs", "-c", "tide", "ipc", "call", "capture", "toggle"] },
+        { name: "Name this workspace…", glyph: 0xE17F, keywords: "workspace name rename label desktop",
+          action: "wsname" },
         { name: "Pick a colour",    glyph: 0xE13B, keywords: "colour color picker eyedropper hex pipette",
           cmd: [home + "/.config/hypr/scripts/pick-color.sh"] },
         { name: "Clear clipboard history", glyph: 0xE222, keywords: "clipboard clear wipe erase history",
@@ -505,6 +508,21 @@ ShellRoot {
             if (root.selected >= sel.length) root.selected = Math.max(0, sel.length - 1);
             return;
         }
+        if (root.mode === "wsname") {
+            const ws = Hyprland.focusedWorkspace, id = ws ? ws.id : 0;
+            const cur = ws && ws.name !== String(id) ? ws.name : "";
+            const name = root.query.trim().replace(/\s+/g, " ");
+            const script = home + "/.config/hypr/scripts/wsname.py";
+            const rows = [{ type: "header", label: "Workspace " + id + (cur ? " · " + cur : "") }];
+            if (name) rows.push({ type: "cmd", key: "cmd:wsname", name: "Name it “" + name + "”", glyph: 0xE17F,
+                                  verb: "Name", tag: "", cmd: [script, name] });
+            if (cur) rows.push({ type: "cmd", key: "cmd:wsname", name: "Clear the name", glyph: 0xE28F,
+                                 verb: "Clear", tag: "", cmd: [script] });
+            root.items = rows;
+            root.selectable = rows.map((r, i) => i).filter(i => rows[i].type !== "header");
+            root.selected = 0;
+            return;
+        }
         if (root.mode === "emoji") {
             const all = emojiRows(q), rows = [], sel = [];
             const add = (label, list) => {
@@ -617,6 +635,7 @@ ShellRoot {
             return;
         }
         if (item.action === "emoji") { bumpCount(item.key); show("emoji"); return; }
+        if (item.action === "wsname") { bumpCount(item.key); show("wsname"); return; }
         bumpCount(item.key);
         if (item.action === "clip") { showClipboard(); return; }
         if (item.type === "app") {
@@ -746,7 +765,8 @@ ShellRoot {
 
                     Text {
                         visible: !input.text
-                        text: root.mode === "clip" ? "Search clipboard history…" : root.mode === "emoji" ? "Search emoji and symbols…" : "Search for apps and commands…"
+                        text: root.mode === "clip" ? "Search clipboard history…" : root.mode === "emoji" ? "Search emoji and symbols…"
+                            : root.mode === "wsname" ? "Name for this workspace…" : "Search for apps and commands…"
                         color: root.faint
                         font: input.font
                     }

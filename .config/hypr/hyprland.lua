@@ -533,6 +533,7 @@ require("appswitch").setup()
 
 -- Drop-down terminal on Super+`, see dropdown.lua
 require("dropdown").setup(mainMod)
+require("wsnames").setup()          -- workspace names from the launcher (wsnames.lua)
 
 -- Requires playerctl
 -- Media keys; then the pop-up shows the track that's on (quickshell/tide/Osd.qml)

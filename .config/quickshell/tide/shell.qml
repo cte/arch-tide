@@ -7,6 +7,7 @@
 //   QuickSettings.qml  quick settings (the bar's system icons)
 //   Glance.qml     calendar, weather and system rings (the bar's clock)
 //   Notifications.qml  notification pop-ups and history; NotificationCard.qml
+//   BarHover.qml   with a panel open, hovering another bar block opens its panel instead
 // Look comes from Tide.qml, generated from ~/.config/tide/tide.toml.
 
 import QtQuick
@@ -25,6 +26,12 @@ ShellRoot {
     Capture { id: capture; onOpenChanged: if (open) { quick.close(); glance.close(); power.open = false; } }
     BatteryWatch {}
     Privacy { id: privacy }
+    BarHover {
+        quick: quick; glance: glance; power: power
+        // the controls block's icons: 7 always there, and the ones that come and go
+        controlIcons: 7 + (privacy.micApps.length > 0 ? 1 : 0) + (privacy.camApps.length > 0 ? 1 : 0)
+                      + (privacy.sharing ? 1 : 0) + (notes.quiet ? 1 : 0) + (quick.tsUp ? 1 : 0) + (quick.airplane ? 1 : 0)
+    }
 
     // The bar keeps the block that opened a panel highlighted while it's open, like macOS's
     // menu bar: the controls for quick settings, the clock and graphs for glance, the power

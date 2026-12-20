@@ -216,8 +216,10 @@ ShellRoot {
             if (id > last && id <= 10) last = id;
             (apps[id] = apps[id] || []).push(o.class);
         }
+        const names = {};          // workspace names (launcher: "Name this workspace")
+        for (const w of Hyprland.workspaces.values) if (w.id >= 1 && w.name !== String(w.id)) names[w.id] = w.name;
         const out = [];
-        for (let i = 1; i <= last; i++) out.push({ id: i, classes: apps[i] || [] });
+        for (let i = 1; i <= last; i++) out.push({ id: i, classes: apps[i] || [], name: names[i] || "" });
         return out;
     }
 
@@ -662,7 +664,7 @@ ShellRoot {
                         spacing: 6
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: pill.ws.id
+                            text: pill.ws.name || pill.ws.id
                             color: pill.current ? Tide.accent : Tide.dim
                             font { family: Tide.font; pixelSize: Tide.sizeSmall; weight: Font.DemiBold }
                         }
