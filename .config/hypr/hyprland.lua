@@ -291,6 +291,9 @@ hl.config({
         kb_rules   = "",
 
         follow_mouse = 1,
+        -- Focus follows the pointer only when it crosses into another window, not on every
+        -- nudge, so the pointer can stay put when you switch windows from the keyboard.
+        mouse_refocus = false,
 
         sensitivity = 0, -- -1.0 - 1.0, 0 means no modification.
 
@@ -302,11 +305,10 @@ hl.config({
             clickfinger_behavior = true, -- 2-finger click = right click, 3-finger = middle
         },
     },
-    -- Focusing a window from the keyboard (Alt+Tab, Super+arrows) moves the pointer onto it,
-    -- so follow_mouse doesn't hand focus back on the next nudge. persistent_warps puts it
-    -- back where it last was in that window instead of the window's centre.
+    -- Never move the pointer: Alt+Tab, Super+arrows and workspace switches leave it
+    -- where you left it (mouse_refocus above keeps focus from jumping back to it).
     cursor = {
-        persistent_warps = true,
+        no_warps = true,
     },
 })
 
