@@ -6,7 +6,9 @@
 //   text      app, time, title and up to 2 (list) or 4 (pop-up) lines of body
 //   actions   the app's buttons, if it sent any besides the default one
 // Click: the app's default action, or focus its window; then it is dismissed.
-// Hover: ✕ in place of the time dismisses it. "N more" (list only) expands the app's group.
+// Hover: ✕ in place of the time dismisses it; the bell-off beside it mutes the app.
+// "Show more" shows a long body whole (and holds a pop-up). "N more" (list only) expands the
+// app's group. Reply (apps that offer it): a field; Enter sends, Esc cancels.
 
 import QtQuick
 import Quickshell
@@ -22,6 +24,15 @@ Rectangle {
     property int more: 0                  // further notifications from this app (list only)
     signal moreClicked()
     readonly property bool hovered: hover.hovered
+    property bool expanded: false
+    readonly property bool replying: card.n !== null && card.store.replyFor === card.n
+    function startReply() { card.store.replyFor = card.n; replyInput.text = ""; replyInput.forceActiveFocus(); }
+    function endReply() { if (card.store.replyFor === card.n) card.store.replyFor = null; }
+    function sendReply() {
+        if (replyInput.text.trim() !== "") card.n.sendInlineReply(replyInput.text);
+        endReply();
+    }
+    Component.onDestruction: endReply()
 
     implicitHeight: body.implicitHeight + 20
     radius: 14
@@ -129,10 +140,20 @@ Rectangle {
                     }
                     Text {      // "5 min"; on hover the clock time, beside the ✕
                         id: when
-                        anchors { right: parent.right; rightMargin: card.hovered ? 28 : 0; verticalCenter: parent.verticalCenter }
+                        anchors { right: parent.right; rightMargin: card.hovered ? 52 : 0; verticalCenter: parent.verticalCenter }
                         text: !card.n ? "" : card.hovered ? card.store.clockTime(card.n) : card.store.ago(card.n)
                         color: Tide.faint
                         font { family: Tide.font; pixelSize: 11 }
+                    }
+                    Rectangle {     // mute this app
+                        anchors { right: parent.right; rightMargin: 24; verticalCenter: parent.verticalCenter }
+                        visible: card.hovered
+                        width: 20; height: 20; radius: 10
+                        color: muteMouse.containsMouse ? Tide.hilite : Tide.control
+                        Text { anchors.centerIn: parent; text: String.fromCodePoint(0xE05A); color: Tide.fg
+                               font { family: Tide.iconFont; pixelSize: 11 } }
+                        MouseArea { id: muteMouse; anchors.fill: parent; anchors.margins: -2; hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor; onClicked: card.store.muteApp(card.n) }
                     }
                     Rectangle {     // dismiss
                         anchors { right: parent.right; verticalCenter: parent.verticalCenter }
@@ -153,24 +174,43 @@ Rectangle {
                     font { family: Tide.font; pixelSize: Tide.size; weight: Font.DemiBold }
                 }
                 Text {
+                    id: bodyText
                     width: parent.width
                     visible: text !== ""
                     text: card.n ? card.n.body : ""
                     textFormat: Text.StyledText
                     color: Tide.soft; linkColor: Tide.accent
                     wrapMode: Text.Wrap; elide: Text.ElideRight
-                    maximumLineCount: card.popup ? 4 : 2
+                    maximumLineCount: card.expanded ? 40 : card.popup ? 4 : 2
                     font { family: Tide.font; pixelSize: Tide.sizeSmall }
                     lineHeight: 1.1
                     onLinkActivated: (link) => Qt.openUrlExternally(link)
+                }
+                Text {      // a long body: show it whole
+                    visible: bodyText.truncated || card.expanded
+                    text: card.expanded ? "Show less" : "Show more"
+                    color: showMouse.containsMouse ? Tide.fg : Tide.accent
+                    font { family: Tide.font; pixelSize: 11; weight: Font.Medium }
+                    MouseArea { id: showMouse; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor; onClicked: card.expanded = !card.expanded }
                 }
             }
         }
 
         Row {       // the app's own buttons
             x: 44
-            visible: card.buttons.length > 0
+            visible: card.buttons.length > 0 || (card.n !== null && card.n.hasInlineReply && !card.replying)
             spacing: 6
+            Rectangle {     // inline reply (chat apps)
+                visible: card.n !== null && card.n.hasInlineReply && !card.replying
+                height: 26; radius: Tide.radiusControl
+                width: replyLabel.implicitWidth + 20
+                color: rMouse.containsMouse ? Tide.hilite : Tide.control
+                Text { id: replyLabel; anchors.centerIn: parent; text: "Reply"; color: Tide.fg
+                       font { family: Tide.font; pixelSize: Tide.sizeSmall } }
+                MouseArea { id: rMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                            onClicked: card.startReply() }
+            }
             Repeater {
                 model: card.buttons
                 delegate: Rectangle {
@@ -183,6 +223,27 @@ Rectangle {
                     MouseArea { id: aMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
                                 onClicked: modelData.invoke() }   // closes it unless it's resident
                 }
+            }
+        }
+
+        Rectangle {     // the reply field
+            x: 44; width: parent.width - 44; height: 32
+            visible: card.replying
+            radius: Tide.radiusControl
+            color: Tide.control
+            border.color: replyInput.activeFocus ? Tide.accentLine : "transparent"
+            TextInput {
+                id: replyInput
+                anchors { fill: parent; leftMargin: 10; rightMargin: 10 }
+                verticalAlignment: TextInput.AlignVCenter
+                color: Tide.fg; selectionColor: Tide.accentLine
+                font { family: Tide.font; pixelSize: Tide.sizeSmall }
+                clip: true
+                onAccepted: card.sendReply()
+                Keys.onEscapePressed: card.endReply()
+                Text { visible: !replyInput.text; anchors.verticalCenter: parent.verticalCenter
+                       text: (card.n && card.n.inlineReplyPlaceholder) || "Reply, then Enter"
+                       color: Tide.faint; font: replyInput.font }
             }
         }
 

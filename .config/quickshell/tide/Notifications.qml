@@ -21,6 +21,10 @@
 //   history    capped at the newest 100 (critical ones are kept).
 //   keys       Super+Backspace dismisses the newest banner, Super+Return opens it,
 //              Super+Shift+D toggles Do not disturb (hyprland.lua, via the IPC below).
+//   per app    a card's bell-off button (on hover) mutes its app: its notifications go quietly
+//              to the list (critical ones still show). Kept in muted-apps.json; the Do not
+//              disturb page in quick settings lists them, to unmute.
+//   reply      apps that offer an inline reply (chat apps) get a Reply button and a field.
 //   DND        on until turned off, or for a while (quick settings: 1 hour, 3 hours, until
 //              tomorrow morning). Calls (category call.*) and the apps in dndAllowApps still
 //              come through, like critical ones.
@@ -63,6 +67,29 @@ Scope {
         interval: 15000; running: notifs.dnd && notifs.dndUntil > 0; repeat: true
         onTriggered: if (Date.now() >= notifs.dndUntil) { notifs.dnd = false; notifs.dndUntil = 0; }
     }
+    // Muted apps, by appKey(), kept across restarts
+    FileView {
+        id: mutedStore
+        path: Quickshell.statePath("muted-apps.json")
+        printErrors: false
+        onAdapterUpdated: writeAdapter()
+        onLoadFailed: writeAdapter()
+        JsonAdapter {
+            id: mutedData
+            property var apps: []         // [{ key, label }]
+        }
+    }
+    readonly property var mutedApps: mutedData.apps
+    function isMuted(n) { const k = appKey(n); return mutedData.apps.some(a => a.key === k); }
+    function muteApp(n) {
+        if (isMuted(n)) return;
+        mutedData.apps = mutedData.apps.concat([{ key: appKey(n), label: appLabel(n) }]);
+        unpop(n);
+    }
+    function unmuteApp(key) { mutedData.apps = mutedData.apps.filter(a => a.key !== key); }
+    // The notification whose reply field is open: the pop-ups take the keyboard meanwhile
+    property var replyFor: null
+
     // Still shown during Do not disturb: apps whose name or desktop entry contains one of these
     readonly property var dndAllowApps: ["calendar", "alarm", "clock", "reminder"]
     function allowedWhileQuiet(n) {
@@ -100,6 +127,7 @@ Scope {
         bodyMarkupSupported: true
         bodyHyperlinksSupported: true
         actionsSupported: true
+        inlineReplySupported: true
         imageSupported: true
         extraHints: ["x-canonical-private-synchronous", "sound-file", "sound-name", "suppress-sound", "category"]
 
@@ -114,7 +142,8 @@ Scope {
             notifs.times = t;
             notifs.now = Date.now();
             n.closed.connect(() => { notifs.unpop(n); notifs.forget(n); });
-            const loud = !notifs.quiet || notifs.allowedWhileQuiet(n);
+            const muted = notifs.isMuted(n) && n.urgency !== NotificationUrgency.Critical;
+            const loud = !muted && (!notifs.quiet || notifs.allowedWhileQuiet(n));
             if (loud) notifs.chime(n);
             if (loud && !notifs.panelOpen) notifs.pop(n);
             else if (n.transient) n.expire();
@@ -284,7 +313,7 @@ Scope {
         mask: Region { item: stack }
         WlrLayershell.namespace: "tide-notes"
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: notifs.replyFor ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
         Column {
             id: stack
@@ -314,6 +343,7 @@ Scope {
                             return n.urgency === NotificationUrgency.Low ? 5000 : 10000;
                         }
                         running: pc.modelData.urgency !== NotificationUrgency.Critical && !stackHover.hovered
+                                 && notifs.replyFor !== pc.modelData && !pc.expanded
                         onTriggered: notifs.timedOut(pc.modelData)
                     }
                 }

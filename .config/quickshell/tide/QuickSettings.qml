@@ -1110,6 +1110,20 @@ Scope {
                                 onClicked: qs.notes.quietFor(modelData.m)
                             }
                         }
+                        Divider { visible: qs.notes.mutedApps.length > 0 }
+                        Label { visible: qs.notes.mutedApps.length > 0; x: 10; height: 24; verticalAlignment: Text.AlignVCenter
+                                text: "MUTED APPS"; color: Tide.dim; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.6 }
+                        Repeater {       // muted from a notification's bell-off button; click to unmute
+                            model: qs.notes.mutedApps
+                            delegate: Row2 {
+                                required property var modelData
+                                width: parent.width
+                                icon: "bell-off"
+                                title: modelData.label
+                                sub: "Notifications go quietly to the list · click to unmute"
+                                onClicked: qs.notes.unmuteApp(modelData.key)
+                            }
+                        }
                     }
                 }
             }
