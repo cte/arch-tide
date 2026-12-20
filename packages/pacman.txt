@@ -10,7 +10,6 @@ brightnessctl
 chatgpt-bin
 clang
 cliphist
-code
 cryptsetup
 direnv
 dmidecode

@@ -5,5 +5,5 @@ Missing apps fall back to their normal (trimmed) colour icon.
 Sources: Claude, ChatGPT (OpenAI), Chrome, Ghostty, 1Password, Dropbox, Neovim from Simple Icons (simpleicons.org,
 CC0; the logos remain their owners' trademarks). Slack, Supersonic (bolt), Waypaper from the
 Material Design Icons glyphs in Nerd Fonts; Yazi is a duck (its mascot), from the same set. Wispr Flow: the white mark from its own app icon.
-Visual Studio Code (code-oss): the Material Design Icons glyph in Nerd Fonts (U+F0A1E).
+Visual Studio Code (com.microsoft.VSCode): the Material Design Icons glyph in Nerd Fonts (U+F0A1E).
 To add an app: drop <window class>.svg (white fill) or .png (white on transparent) in here.
