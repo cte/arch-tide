@@ -149,16 +149,51 @@ Scope {
         command: ["sh", "-c", "ls /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null | head -1"]
         stdout: StdioCollector { onStreamFinished: gl.gpuPath = text.trim() }
     }
-    // The bar's load indicator: CPU and memory sparklines beside the clock. Drawn here at
-    // 2x into a small PNG (png.js) that Waybar's image module (image#load) reloads every
-    // 2 s. It lives in the runtime dir (tmpfs), so the rewrite costs no disk.
-    FileView { id: barFile; path: Quickshell.env("XDG_RUNTIME_DIR") + "/tide-load.png"; atomicWrites: true; preload: false; printErrors: false }
+    // The bar's load indicator: CPU and memory sparklines beside the clock, each in a faint
+    // track (top 100 %, dotted 50 %). Drawn here at 2x into a small PNG (png.js); beside it
+    // goes the image's path and a tooltip with the exact numbers, which Waybar's image
+    // module (image#load) reads every 2 s. Both live in the runtime dir (tmpfs), so the
+    // rewrites cost no disk.
+    readonly property string runDir: Quickshell.env("XDG_RUNTIME_DIR")
+    FileView { id: barFile; path: gl.runDir + "/tide-load.png"; atomicWrites: true; preload: false; printErrors: false }
+    FileView { id: barTip; path: gl.runDir + "/tide-load.txt"; atomicWrites: true; preload: false; printErrors: false }
+    property var barTracks: null            // the two tracks, drawn once
     function drawBar() {
         const S = 2, w = 22 * S, gap = 6 * S, H = 14 * S, W = 2 * w + gap;
-        const px = new Uint8Array(W * H * 4);
+        if (!barTracks) {
+            barTracks = new Uint8Array(W * H * 4);
+            paintTrack(barTracks, W, H, 0, w);
+            paintTrack(barTracks, W, H, w + gap, w);
+        }
+        const px = new Uint8Array(barTracks);
         paintSpark(px, W, H, cpuHist, 0, w, cpu > 85 ? Tide.warn : Tide.accent);
         paintSpark(px, W, H, memHist, w + gap, w, mem > 90 ? Tide.warn : Tide.ok);
         barFile.setData(Png.encode(W, H, px));
+        barTip.setText(barFile.path + "\nCPU " + Math.round(cpu) + "%  ·  Memory " + Math.round(mem) + "%");
+    }
+    // Paint colour (r, g, b, alpha 0-1) over the pixel at offset o (straight alpha).
+    function over(px, o, r, g, b, a) {
+        const da = px[o + 3] / 255, oa = a + da * (1 - a);
+        if (oa <= 0) return;
+        px[o] = Math.round((r * a + px[o] * da * (1 - a)) / oa);
+        px[o + 1] = Math.round((g * a + px[o + 1] * da * (1 - a)) / oa);
+        px[o + 2] = Math.round((b * a + px[o + 2] * da * (1 - a)) / oa);
+        px[o + 3] = Math.round(oa * 255);
+    }
+    // A faint rounded box (fill 5 %, edge 10 % of the text colour) with a dotted hairline
+    // at half height.
+    function paintTrack(px, W, H, x0, w) {
+        const fg = Tide.fg, r = Math.round(fg.r * 255), g = Math.round(fg.g * 255), b = Math.round(fg.b * 255);
+        const rad = 5, cx0 = x0 + w / 2, cy0 = H / 2, hw = w / 2 - rad, hh = H / 2 - 1 - rad;
+        for (let Y = 0; Y < H; Y++) for (let X = x0; X < x0 + w; X++) {
+            const qx = Math.abs(X + 0.5 - cx0) - hw, qy = Math.abs(Y + 0.5 - cy0) - hh;
+            const sd = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rad;
+            const edge = 0.10 * Math.min(1, Math.max(0, 1.1 - Math.abs(sd)));
+            const fill = 0.05 * Math.min(1, Math.max(0, 0.5 - sd));
+            let a = edge + fill * (1 - edge);
+            if (Y === H / 2 - 1 && X >= x0 + 4 && X < x0 + w - 4 && (X - x0 - 4) % 5 < 2) a = 0.13 + a * 0.87;
+            if (a > 0) { const o = (Y * W + X) * 4; px[o] = r; px[o + 1] = g; px[o + 2] = b; px[o + 3] = Math.round(a * 255); }
+        }
     }
     // A line (1.3 px at 1x, round ends) over a fill that fades out downwards, newest
     // sample at the right edge; 30 samples span the width, 0-100 %.
@@ -190,8 +225,7 @@ Scope {
                 const fill = cx >= left && cx <= right ? 0.35 * (1 - cy / H) * Math.min(1, Math.max(0, Y + 1 - yl)) : 0;
                 const alpha = line + fill * (1 - line);
                 if (alpha <= 0) continue;
-                const o = (Y * W + X) * 4;
-                px[o] = r; px[o + 1] = g; px[o + 2] = b; px[o + 3] = Math.round(alpha * 255);
+                over(px, (Y * W + X) * 4, r, g, b, alpha);
             }
         }
     }
