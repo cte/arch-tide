@@ -1,4 +1,4 @@
-// Generated layout; edit freely. Icons are Nerd Font (Material Design) glyphs.
+// Generated layout; edit freely. Icons are Lucide glyphs (ttf-lucide-font; lucide.dev/icons).
 {
     "layer": "top",
     "position": "top",
@@ -40,22 +40,21 @@
     "idle_inhibitor": {
         "format": "{icon}",
         "format-icons": {
-            "activated": "󰅶",
-            "deactivated": "󰛊"
+            "activated": "",
+            "deactivated": ""
         },
         "tooltip-format-activated": "Caffeinated: idle lock/suspend paused",
         "tooltip-format-deactivated": "Idle lock/suspend active"
     },
     "network": {
         "format-wifi": "{icon}",
-        "format-ethernet": "󰈀",
-        "format-disconnected": "󰤮",
+        "format-ethernet": "",
+        "format-disconnected": "",
         "format-icons": [
-            "󰤯",
-            "󰤟",
-            "󰤢",
-            "󰤥",
-            "󰤨"
+            "",
+            "",
+            "",
+            ""
         ],
         "tooltip-format-wifi": "{essid}  {signalStrength}%\n{ipaddr}/{cidr}",
         "tooltip-format-ethernet": "{ifname}\n{ipaddr}/{cidr}",
@@ -64,10 +63,10 @@
     // Bluetooth: icon shows off / on / connected; hover lists connected devices
     // (with battery where the device reports it); click opens Overskride
     "bluetooth": {
-        "format": "󰂯",
-        "format-disabled": "󰂲",
-        "format-off": "󰂲",
-        "format-connected": "󰂱",
+        "format": "",
+        "format-disabled": "",
+        "format-off": "",
+        "format-connected": "",
         "format-no-controller": "",
         "tooltip-format": "Bluetooth on\n{controller_alias}  ·  no devices connected",
         "tooltip-format-off": "Bluetooth off",
@@ -87,10 +86,10 @@
     "power-profiles-daemon": {
         "format": "{icon}",
         "format-icons": {
-            "default": "󰾅",
-            "performance": "󰓅",
-            "balanced": "󰾅",
-            "power-saver": "󰾆"
+            "default": "",
+            "performance": "",
+            "balanced": "",
+            "power-saver": ""
         },
         "tooltip-format": "Power profile: {profile} (click to cycle)"
     },
@@ -99,25 +98,18 @@
             "warning": 25,
             "critical": 10
         },
-        // Icon only (11 fill levels); the number appears at 25% and below,
+        // Icon only (4 fill levels); the number appears at 25% and below,
         // amber then red (see style.css). Hover for the exact figure.
         "format": "{icon}",
         "format-warning": "{icon} {capacity}%",
         "format-critical": "{icon} {capacity}%",
-        "format-charging": "󰂄",
-        "format-plugged": "󰚥",
+        "format-charging": "",
+        "format-plugged": "",
         "format-icons": [
-            "󰂎",
-            "󰁺",
-            "󰁻",
-            "󰁼",
-            "󰁽",
-            "󰁾",
-            "󰁿",
-            "󰂀",
-            "󰂁",
-            "󰂂",
-            "󰁹"
+            "",
+            "",
+            "",
+            ""
         ],
         "tooltip-format": "{capacity}%  ·  {timeTo}  ·  {power:.1f} W"
     },
@@ -146,7 +138,7 @@
         "tooltip": false
     },
     "custom/apps": {
-        "format": "󰕰",
+        "format": "",
         "tooltip": false
     },
     "group/system": {
@@ -168,21 +160,17 @@
         ]
     },
     "custom/system": {
-        "format": "󱕂",
+        "format": "",
         "tooltip": false
     },
     // Volume and brightness: the icon alone shows the level (low/mid/high);
     // hover for the exact number
     "pulseaudio": {
         "format": "{icon}",
-        "format-muted": "󰝟",
+        "format-muted": "",
         "format-icons": {
-            "headphone": "󰋋",
-            "default": [
-                "󰕿",
-                "󰖀",
-                "󰕾"
-            ]
+            "headphone": "",
+            "default": ["", "", ""]
         },
         "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
         "scroll-step": 5,
@@ -192,9 +180,9 @@
         "device": "amdgpu_bl1",
         "format": "{icon}",
         "format-icons": [
-            "󰃞",
-            "󰃟",
-            "󰖨"
+            "",
+            "",
+            ""
         ],
         "tooltip-format": "Brightness {percent}%"
     },
@@ -203,7 +191,7 @@
         "spacing": 12
     },
     "custom/power": {
-        "format": "󰐥",
+        "format": "",
         "tooltip-format": "Power menu",
         "on-click": "~/.config/waybar/scripts/power-menu.sh"
     }

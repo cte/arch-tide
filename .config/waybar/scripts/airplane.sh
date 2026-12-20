@@ -10,7 +10,7 @@
 
 dir=${RFKILL_DIR:-/sys/class/rfkill}
 here=$(dirname "$(readlink -f "$0")")
-icon_on=$here/airplane.png          # the bar's paper plane, in white
+icon_on=$here/airplane.png          # the bar's paper plane (Lucide's send), in white
 icon_off=$here/airplane-off.png     # the same, crossed out
 events() { if [ -n "$RFKILL_EVENTS" ]; then tail -n0 -f "$RFKILL_EVENTS"; else stdbuf -oL rfkill event; fi; }
 
@@ -40,7 +40,7 @@ blocked() {
 
 show() {
     if [ "$1" = on ]; then
-        printf '%s\n' '{"text": "", "class": "on", "tooltip": "Airplane mode: Wi-Fi and Bluetooth are off\nClick (or press F10) to turn them back on"}'
+        printf '%s\n' '{"text": "", "class": "on", "tooltip": "Airplane mode: Wi-Fi and Bluetooth are off\nClick (or press F10) to turn them back on"}'
     else
         printf '%s\n' '{"text": "", "class": "off"}'
     fi

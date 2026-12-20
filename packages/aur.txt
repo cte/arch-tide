@@ -6,4 +6,5 @@ google-chrome
 overskride-bin
 paru-bin
 slack-desktop
+ttf-lucide-font
 waypaper-engine
