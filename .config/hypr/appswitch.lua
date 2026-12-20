@@ -44,7 +44,10 @@ function M.apps()
     for _, w in ipairs(hl.get_windows({ mapped = true })) do
         -- Pinned windows are on every workspace, so there's nothing to switch to; this also
         -- skips overlays like Wispr Flow's status pill, which can't take focus anyway.
-        if not w.hidden and not w.pinned and w.class ~= "" then wins[#wins + 1] = w end
+        -- The drop-down terminal (dropdown.lua) has its own key, so it isn't listed either.
+        if not w.hidden and not w.pinned and w.class ~= "" and w.class ~= "tide.dropdown" then
+            wins[#wins + 1] = w
+        end
     end
     local function rank(w)
         local id = w.focus_history_id

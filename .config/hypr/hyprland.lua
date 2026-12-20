@@ -454,6 +454,9 @@ hl.bind(mainMod .. " + CTRL + right", hl.dsp.exec_cmd(wallpaper .. " next"))
 -- Mac-style Cmd+Tab app switcher, see appswitch.lua
 require("appswitch").setup()
 
+-- Drop-down terminal on Super+`, see dropdown.lua
+require("dropdown").setup(mainMod, tide)
+
 -- Requires playerctl
 hl.bind("XF86AudioNext",  hl.dsp.exec_cmd("playerctl next"),       { locked = true })
 hl.bind("XF86AudioPause", hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
