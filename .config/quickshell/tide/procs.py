@@ -7,11 +7,12 @@ orphaned).
 
 Each row is one process, measured as btop measures it by default:
   name  the process's own name (/proc/pid/comm), as btop's Program column
-  cpu   share of the whole machine over the last interval: its CPU time against the time
-        every core had (/proc/stat), so 100 % is all cores busy (btop's proc_per_core off)
+  cpu   share of the whole machine: its CPU time against the time every core had
+        (/proc/stat), so 100 % is all cores busy (btop's proc_per_core off). Averaged over
+        the last SMOOTH samples, so the order holds still unless usage really changes
   mem   resident memory, libraries shared with other processes included (btop's Mem)
   avg   average CPU since the process started (share of one core), to order the idle ones
-  hist  cpu for the last 30 samples (a minute), for the sparkline
+  hist  cpu for each of the last 30 samples (a minute, not averaged), for the sparkline
   quit  whether Glance offers Quit: your own processes, not the session's parts or shells
 
 Each row also says which app the process belongs to (app, cls, addr: its window), for the
@@ -32,6 +33,7 @@ PAGE = os.sysconf("SC_PAGE_SIZE")
 ME = os.getuid()
 SELF = os.getpid()
 SHOW = 12                                              # rows sent for each sort
+SMOOTH = 3                                             # samples the cpu column averages (6 s)
 
 SESSION = {"systemd", "Hyprland", "login", "(sd-pam)", "sd-pam", "kthreadd"}
 TERMINALS = {"ghostty", "kitty", "foot", "alacritty", "wezterm-gui", "konsole", "xterm",
@@ -211,7 +213,9 @@ def main():
                 a = app[pid]
                 h = hist.setdefault(key, deque(maxlen=30))
                 h.append(cpu)
-                rows.append({"key": key, "pid": pid, "name": p["comm"], "cpu": cpu, "mem": p["mem"],
+                recent = list(h)[-SMOOTH:]
+                rows.append({"key": key, "pid": pid, "name": p["comm"],
+                             "cpu": round(sum(recent) / len(recent), 1), "mem": p["mem"],
                              "avg": round(p["ticks"] / max(1.0, age - p["start"]), 4),
                              "app": a["name"], "cls": a["cls"], "addr": a["addr"],
                              "quit": a["quit"] and p["uid"] == ME and p["comm"] not in KEEP,
@@ -219,7 +223,7 @@ def main():
             live = {r["key"] for r in rows}
             for k in [k for k in hist if k not in live]:
                 del hist[k]
-            by_cpu = sorted(rows, key=lambda r: (-r["cpu"], -r["avg"]))[:SHOW]   # btop's "cpu direct"
+            by_cpu = sorted(rows, key=lambda r: (-r["cpu"], -r["avg"]))[:SHOW]
             by_mem = sorted(rows, key=lambda r: -r["mem"])[:SHOW]
             out = [dict(r, hist=list(r["hist"])) for r in {r["key"]: r for r in by_cpu + by_mem}.values()]
             try:

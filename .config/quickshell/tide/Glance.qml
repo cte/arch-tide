@@ -214,6 +214,28 @@ Scope {
     }
     // One scale for every sparkline, so a busy process looks busier than an idle one (1 % at least).
     readonly property real actTop: Math.max(1, ...actRows.map(g => Math.max(...g.hist)))
+    // The rows on screen, by key, kept in step with actRows by moves, inserts and removals, so
+    // each row slides to its new place and keeps its hover (rebuilt, they'd jump every update).
+    ListModel { id: actModel }
+    property alias actModel: actModel
+    readonly property var actByKey: {
+        const m = {};
+        for (const g of activity) m[g.key] = g;
+        return m;
+    }
+    readonly property var actBlank: ({ key: "", pid: 0, name: "", app: "", cls: "", addr: "",
+                                       cpu: 0, mem: 0, avg: 0, hist: [], quit: false })
+    onActRowsChanged: {
+        const want = actRows.map(g => g.key);
+        for (let i = actModel.count - 1; i >= 0; i--)
+            if (!want.includes(actModel.get(i).key)) actModel.remove(i);
+        for (let i = 0; i < want.length; i++) {
+            let j = i;
+            while (j < actModel.count && actModel.get(j).key !== want[i]) j++;
+            if (j === actModel.count) actModel.insert(i, { key: want[i] });
+            else if (j !== i) actModel.move(j, i, 1);
+        }
+    }
     Process {
         running: gl.open
         command: ["python3", "-I", Quickshell.shellDir + "/procs.py"]
@@ -935,123 +957,128 @@ Scope {
                                 anchors.centerIn: parent
                                 text: "Reading processes…"; color: Tide.dim; font.pixelSize: Tide.sizeSmall
                             }
-                            Column {
-                                width: parent.width
-                                Repeater {
-                                    model: gl.actRows
-                                    delegate: Rectangle {
-                                        id: ar
-                                        required property var modelData
-                                        readonly property var g: modelData
-                                        readonly property var entry: g.cls ? DesktopEntries.heuristicLookup(g.cls) : null
-                                        readonly property string mark: gl.actMark(g, entry)
-                                        readonly property bool hot: arMouse.containsMouse || quitMouse.containsMouse
-                                        readonly property bool isArmed: gl.armed === g.key
-                                        width: act.width; height: 36
-                                        radius: Tide.radiusControl
-                                        color: hot && g.addr ? Tide.hilite : hot ? Qt.rgba(200/255, 235/255, 245/255, 0.05) : "transparent"
+                            ListView {  // rows slide to their new places instead of jumping
+                                anchors.fill: parent
+                                interactive: false
+                                clip: true
+                                model: gl.actModel
+                                move: Transition { NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic } }
+                                moveDisplaced: Transition { NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic } }
+                                displaced: Transition { NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic } }
+                                add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 250 } }
+                                remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 200 } }
+                                delegate: Rectangle {
+                                    id: ar
+                                    required property string key
+                                    readonly property var g: gl.actByKey[key] || gl.actBlank
+                                    readonly property var entry: g.cls ? DesktopEntries.heuristicLookup(g.cls) : null
+                                    readonly property string mark: gl.actMark(g, entry)
+                                    readonly property bool hot: arMouse.containsMouse || quitMouse.containsMouse
+                                    readonly property bool isArmed: gl.armed === g.key
+                                    width: act.width; height: 36
+                                    radius: Tide.radiusControl
+                                    color: hot && g.addr ? Tide.hilite : hot ? Qt.rgba(200/255, 235/255, 245/255, 0.05) : "transparent"
 
+                                    MouseArea {
+                                        id: arMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: ar.g.addr ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        onClicked: if (ar.g.addr) gl.focusGroup(ar.g)
+                                    }
+                                    Image {
+                                        visible: ar.mark !== ""
+                                        x: 8; anchors.verticalCenter: parent.verticalCenter
+                                        width: 18; height: 18
+                                        sourceSize { width: 54; height: 54 }
+                                        fillMode: Image.PreserveAspectFit
+                                        smooth: true; mipmap: true
+                                        source: ar.mark
+                                    }
+                                    Glyph {
+                                        visible: ar.mark === ""
+                                        x: 8; width: 18; anchors.verticalCenter: parent.verticalCenter
+                                        name: ar.g.addr ? "app-window" : ["zsh", "bash", "sh", "fish"].includes(ar.g.app) ? "terminal" : "cog"
+                                        color: Tide.dim; font.pixelSize: 15
+                                    }
+                                    Row {
+                                        x: 36; anchors.verticalCenter: parent.verticalCenter
+                                        spacing: 6
+                                        readonly property real room: spark.x - 36 - 12
+                                        Label {
+                                            id: arName
+                                            width: Math.min(implicitWidth, parent.room)
+                                            text: ar.g.name
+                                            font.weight: Font.Medium
+                                        }
+                                        Label {
+                                            id: arApp
+                                            readonly property string app: gl.appLabel(ar.g, ar.entry)
+                                            visible: app !== "" && parent.room - arName.implicitWidth > 40
+                                            width: Math.min(implicitWidth, parent.room - arName.implicitWidth - 6)
+                                            elide: Text.ElideRight
+                                            text: "· " + app
+                                            color: Tide.faint; font.pixelSize: Tide.sizeSmall
+                                            anchors.baseline: arName.baseline
+                                        }
+                                    }
+                                    Canvas {    // the last minute, newest on the right
+                                        id: spark
+                                        x: act.width - act.colQuit - act.colMem - act.colCpu - 14 - width
+                                        width: act.colSpark; height: 18
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        property var hist: ar.g.hist
+                                        property real peak: gl.actTop
+                                        onHistChanged: requestPaint()
+                                        onPeakChanged: requestPaint()
+                                        onPaint: {
+                                            const c = getContext("2d");
+                                            c.reset();
+                                            if (hist.length < 2) return;
+                                            c.beginPath();
+                                            for (let i = 0; i < hist.length; i++) {
+                                                const x = width - (hist.length - 1 - i) * (width / 29), y = height - 2 - (height - 4) * Math.min(1, hist[i] / peak);
+                                                if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+                                            }
+                                            c.strokeStyle = Qt.rgba(111/255, 211/255, 238/255, 0.7);
+                                            c.lineWidth = 1.5; c.lineJoin = "round"; c.stroke();
+                                        }
+                                    }
+                                    Label {
+                                        x: act.width - act.colQuit - act.colMem - width; width: act.colCpu
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        horizontalAlignment: Text.AlignRight
+                                        text: ar.g.cpu.toFixed(1) + "%"
+                                        color: gl.actSort === "cpu" ? Tide.fg : Tide.soft
+                                        font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 }
+                                    }
+                                    Label {
+                                        x: act.width - act.colQuit - width; width: act.colMem
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        horizontalAlignment: Text.AlignRight
+                                        text: gl.memText(ar.g.mem)
+                                        color: gl.actSort === "mem" ? Tide.fg : Tide.soft
+                                        font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 }
+                                    }
+                                    Rectangle {     // Quit: on hover, for your own processes
+                                        visible: ar.g.quit && (ar.hot || ar.isArmed)
+                                        anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                                        width: quitText.implicitWidth + 16; height: 22; radius: 6
+                                        color: ar.isArmed ? Qt.rgba(245/255, 215/255, 122/255, 0.18)
+                                             : quitMouse.containsMouse ? Qt.rgba(200/255, 235/255, 245/255, 0.18) : Tide.control
+                                        Label {
+                                            id: quitText
+                                            anchors.centerIn: parent
+                                            text: !ar.isArmed ? "Quit" : gl.armedForce ? "Force quit?" : "Quit?"
+                                            color: ar.isArmed ? Tide.warn : Tide.fg
+                                            font.pixelSize: 11
+                                        }
                                         MouseArea {
-                                            id: arMouse
+                                            id: quitMouse
                                             anchors.fill: parent
                                             hoverEnabled: true
-                                            cursorShape: ar.g.addr ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                            onClicked: if (ar.g.addr) gl.focusGroup(ar.g)
-                                        }
-                                        Image {
-                                            visible: ar.mark !== ""
-                                            x: 8; anchors.verticalCenter: parent.verticalCenter
-                                            width: 18; height: 18
-                                            sourceSize { width: 54; height: 54 }
-                                            fillMode: Image.PreserveAspectFit
-                                            smooth: true; mipmap: true
-                                            source: ar.mark
-                                        }
-                                        Glyph {
-                                            visible: ar.mark === ""
-                                            x: 8; width: 18; anchors.verticalCenter: parent.verticalCenter
-                                            name: ar.g.addr ? "app-window" : ["zsh", "bash", "sh", "fish"].includes(ar.g.app) ? "terminal" : "cog"
-                                            color: Tide.dim; font.pixelSize: 15
-                                        }
-                                        Row {
-                                            x: 36; anchors.verticalCenter: parent.verticalCenter
-                                            spacing: 6
-                                            readonly property real room: spark.x - 36 - 12
-                                            Label {
-                                                id: arName
-                                                width: Math.min(implicitWidth, parent.room)
-                                                text: ar.g.name
-                                                font.weight: Font.Medium
-                                            }
-                                            Label {
-                                                id: arApp
-                                                readonly property string app: gl.appLabel(ar.g, ar.entry)
-                                                visible: app !== "" && parent.room - arName.implicitWidth > 40
-                                                width: Math.min(implicitWidth, parent.room - arName.implicitWidth - 6)
-                                                elide: Text.ElideRight
-                                                text: "· " + app
-                                                color: Tide.faint; font.pixelSize: Tide.sizeSmall
-                                                anchors.baseline: arName.baseline
-                                            }
-                                        }
-                                        Canvas {    // the last minute, newest on the right
-                                            id: spark
-                                            x: act.width - act.colQuit - act.colMem - act.colCpu - 14 - width
-                                            width: act.colSpark; height: 18
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            property var hist: ar.g.hist
-                                            property real peak: gl.actTop
-                                            onHistChanged: requestPaint()
-                                            onPeakChanged: requestPaint()
-                                            onPaint: {
-                                                const c = getContext("2d");
-                                                c.reset();
-                                                if (hist.length < 2) return;
-                                                c.beginPath();
-                                                for (let i = 0; i < hist.length; i++) {
-                                                    const x = width - (hist.length - 1 - i) * (width / 29), y = height - 2 - (height - 4) * Math.min(1, hist[i] / peak);
-                                                    if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
-                                                }
-                                                c.strokeStyle = Qt.rgba(111/255, 211/255, 238/255, 0.7);
-                                                c.lineWidth = 1.5; c.lineJoin = "round"; c.stroke();
-                                            }
-                                        }
-                                        Label {
-                                            x: act.width - act.colQuit - act.colMem - width; width: act.colCpu
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            horizontalAlignment: Text.AlignRight
-                                            text: ar.g.cpu.toFixed(1) + "%"
-                                            color: gl.actSort === "cpu" ? Tide.fg : Tide.soft
-                                            font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 }
-                                        }
-                                        Label {
-                                            x: act.width - act.colQuit - width; width: act.colMem
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            horizontalAlignment: Text.AlignRight
-                                            text: gl.memText(ar.g.mem)
-                                            color: gl.actSort === "mem" ? Tide.fg : Tide.soft
-                                            font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 }
-                                        }
-                                        Rectangle {     // Quit: on hover, for your own processes
-                                            visible: ar.g.quit && (ar.hot || ar.isArmed)
-                                            anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                                            width: quitText.implicitWidth + 16; height: 22; radius: 6
-                                            color: ar.isArmed ? Qt.rgba(245/255, 215/255, 122/255, 0.18)
-                                                 : quitMouse.containsMouse ? Qt.rgba(200/255, 235/255, 245/255, 0.18) : Tide.control
-                                            Label {
-                                                id: quitText
-                                                anchors.centerIn: parent
-                                                text: !ar.isArmed ? "Quit" : gl.armedForce ? "Force quit?" : "Quit?"
-                                                color: ar.isArmed ? Tide.warn : Tide.fg
-                                                font.pixelSize: 11
-                                            }
-                                            MouseArea {
-                                                id: quitMouse
-                                                anchors.fill: parent
-                                                hoverEnabled: true
-                                                cursorShape: Qt.PointingHandCursor
-                                                onClicked: m => gl.quitProc(ar.g, (m.modifiers & Qt.ShiftModifier) !== 0)
-                                            }
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: m => gl.quitProc(ar.g, (m.modifiers & Qt.ShiftModifier) !== 0)
                                         }
                                     }
                                 }
