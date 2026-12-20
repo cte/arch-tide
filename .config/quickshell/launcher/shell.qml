@@ -10,6 +10,9 @@
 //              apps show: its sync script hides the rest (NoDisplay), and runs on each open.
 // Ranking:     match quality first, then how often you've launched it
 //              (counts kept in ~/.local/state/quickshell/by-shell/<id>/launches.json).
+// Running:     Enter on an app that already has a window switches to its most recent one,
+//              like Spotlight; Shift+Enter (or Shift+click) opens a new one.
+// Windows:     typing 2+ letters also lists open windows whose title or app matches.
 // Keys:        type to filter · Up/Down or Ctrl+P/N · Enter opens · Esc closes
 //
 // Clipboard history: Super+Shift+V (a "launcher\tclipboard" event) opens the palette on
@@ -86,7 +89,7 @@ ShellRoot {
     property bool   open: false
     property string query: ""
     property int    selected: 0          // index into root.selectable
-    property var    items: []            // rows: {type:"header",label} | {type:"app"|"cmd", ...}
+    property var    items: []            // rows: {type:"header",label} | {type:"app"|"win"|"cmd", ...}
     property var    selectable: []       // indices of non-header rows in items
     property string mode: "apps"         // "apps" (apps and commands) or "clip" (clipboard history)
     property var    clips: []            // clipboard history: {id, line, name, image, info}
@@ -230,6 +233,28 @@ ShellRoot {
         return best;
     }
 
+    // ---- open windows (Hyprland) ----------------------------------------------------------
+    // Normal workspaces only: the scratchpad and the drop-down terminal have their own keys.
+    function openWindows() {
+        const out = [];
+        for (const t of Hyprland.toplevels.values) {
+            const o = t.lastIpcObject || {};
+            const ws = t.workspace;
+            if (!ws || ws.id < 0 || (ws.name || "").startsWith("special")) continue;
+            const cls = o.class || o.initialClass || "";
+            const entry = cls ? DesktopEntries.heuristicLookup(cls) : null;
+            out.push({ type: "win", key: "win", address: o.address || ("0x" + t.address),
+                       title: t.title || o.title || cls, cls: cls, entry: entry,
+                       app: entry ? entry.name : cls, ws: ws.name || String(ws.id),
+                       recent: o.focusHistoryID ?? 1e9 });
+        }
+        out.sort((a, b) => a.recent - b.recent);
+        return out;
+    }
+    function focusWindow(address) {
+        Quickshell.execDetached(["hyprctl", "dispatch", 'hl.dsp.focus({ window = "address:' + address + '" })']);
+    }
+
     function rebuild() {
         const q = root.query.trim().toLowerCase();
         if (root.mode === "clip") {
@@ -242,12 +267,23 @@ ShellRoot {
             if (root.selected >= sel.length) root.selected = Math.max(0, sel.length - 1);
             return;
         }
+        const wins = openWindows();
         const apps = [];
         for (const e of DesktopEntries.applications.values) {
             if (e.noDisplay) continue;
             const key = "app:" + e.id;
             const s = q ? scoreFields(q, [e.name, e.genericName, (e.keywords || []).join(" "), e.id]) : 1;
-            if (s > 0) apps.push({ type: "app", key: key, name: e.name, entry: e, score: s, uses: launchCount(key) });
+            if (s > 0) apps.push({ type: "app", key: key, name: e.name, entry: e, score: s, uses: launchCount(key),
+                                   windows: wins.filter(w => w.entry && w.entry.id === e.id) });
+        }
+        const winHits = [];
+        if (q.length >= 2) {
+            for (const w of wins) {
+                const s = Math.max(scoreText(q, w.title, false), scoreText(q, w.app, false) * 0.6);
+                if (s > 0) winHits.push(Object.assign({ name: w.title, score: s }, w));
+            }
+            winHits.sort((a, b) => (b.score - a.score) || (a.recent - b.recent));
+            winHits.splice(6);
         }
         const cmds = [];
         for (const c of root.commands) {
@@ -265,18 +301,20 @@ ShellRoot {
             rows.push({ type: "header", label: label });
             for (const it of list) { sel.push(rows.length); rows.push(it); }
         };
-        // When a command matches much better than any app, show System first.
-        if (q && cmds.length && (!apps.length || cmds[0].score > apps[0].score + 100)) {
-            add("System", cmds); add("Applications", apps);
-        } else {
-            add("Applications", apps); add("System", cmds);
-        }
+        // Applications come first unless another section matches much better.
+        const sections = [{ label: "Applications", list: apps, lead: 100 },
+                          { label: "Windows", list: winHits, lead: 0 },
+                          { label: "System", list: cmds, lead: 0 }];
+        const top = sec => sec.list.length ? sec.list[0].score + sec.lead : -1;
+        if (q) sections.sort((a, b) => top(b) - top(a));        // stable: ties keep this order
+        for (const sec of sections) add(sec.label, sec.list);
         root.items = rows;
         root.selectable = sel;
         if (root.selected >= sel.length) root.selected = Math.max(0, sel.length - 1);
     }
 
     readonly property var current: selectable.length ? items[selectable[selected]] : null
+    readonly property bool currentRunning: !!current && current.type === "app" && current.windows.length > 0
 
     function move(delta) {
         if (!selectable.length) return;
@@ -284,8 +322,9 @@ ShellRoot {
         list.ensureVisible();
     }
 
-    function activate(item) {
+    function activate(item, newWindow) {
         if (!item) return;
+        if (item.type === "win") { focusWindow(item.address); close(); return; }
         if (item.type === "clip") {
             Quickshell.execDetached(["sh", "-c", 'cliphist decode "$1" | wl-copy', "sh", item.id]);
             close();
@@ -295,7 +334,8 @@ ShellRoot {
         if (item.action === "clip") { showClipboard(); return; }
         if (item.type === "app") {
             const e = item.entry;
-            if (e.runInTerminal) Quickshell.execDetached(["ghostty", "-e"].concat(e.command));
+            if (!newWindow && item.windows && item.windows.length) focusWindow(item.windows[0].address);
+            else if (e.runInTerminal) Quickshell.execDetached(["ghostty", "-e"].concat(e.command));
             else e.execute();
         } else {
             Quickshell.execDetached(item.cmd);
@@ -309,6 +349,8 @@ ShellRoot {
         // Re-apply the allowlist (hides non-listed apps); entries refresh on change.
         Quickshell.execDetached(["python3", "-I", home + "/.config/quickshell/launcher/sync-allowlist.py"]);
         markList.running = true;          // pick up marks added since the last open
+        Hyprland.refreshToplevels();      // fresh classes and focus order for running apps
+        refreshed.restart();
         query = "";
         input.text = "";
         selected = 0;
@@ -319,6 +361,7 @@ ShellRoot {
         list.contentY = 0;
         input.forceActiveFocus();
     }
+    Timer { id: refreshed; interval: 150; onTriggered: if (root.open && root.mode === "apps") root.rebuild() }
     function close() { open = false; }
     function toggle() { open ? close() : show(); }
     function showClipboard() { show("clip"); }
@@ -419,7 +462,7 @@ ShellRoot {
                         const ctrl = ev.modifiers & Qt.ControlModifier;
                         if (ev.key === Qt.Key_Escape) { root.close(); ev.accepted = true; }
                         else if (root.mode === "clip" && ctrl && ev.key === Qt.Key_Backspace) { root.deleteClip(root.current); ev.accepted = true; }
-                        else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) { root.activate(root.current); ev.accepted = true; }
+                        else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) { root.activate(root.current, ev.modifiers & Qt.ShiftModifier); ev.accepted = true; }
                         else if (ev.key === Qt.Key_Down || ev.key === Qt.Key_Tab || (ctrl && (ev.key === Qt.Key_N || ev.key === Qt.Key_J))) { root.move(1); ev.accepted = true; }
                         else if (ev.key === Qt.Key_Up || ev.key === Qt.Key_Backtab || (ctrl && (ev.key === Qt.Key_P || ev.key === Qt.Key_K))) { root.move(-1); ev.accepted = true; }
                         else if (ev.key === Qt.Key_PageDown) { root.move(Math.min(8, root.selectable.length - 1 - root.selected)); ev.accepted = true; }
@@ -497,18 +540,20 @@ ShellRoot {
                                     // App: white mark if there is one, else the app's own icon
                                     Image {
                                         id: appIcon
-                                        readonly property string mark: row.modelData.type === "app" ? root.entryMark(row.modelData.entry) : ""
+                                        readonly property bool hasApp: row.modelData.type === "app" || row.modelData.type === "win"
+                                        readonly property var entry: hasApp ? row.modelData.entry : null
+                                        readonly property string mark: !hasApp ? "" : entry ? root.entryMark(entry) : root.markFor([row.modelData.cls])
                                         readonly property bool isMark: mark !== ""
-                                        visible: row.modelData.type === "app"
+                                        visible: hasApp
                                         anchors { left: parent.left; leftMargin: Tide.inset + (20 - width) / 2; verticalCenter: parent.verticalCenter }
                                         width: isMark ? root.markSize : 20; height: width
                                         sourceSize { width: 60; height: 60 }
                                         fillMode: Image.PreserveAspectFit
                                         smooth: true; mipmap: true
                                         opacity: isMark && !row.isSel ? 0.85 : 1.0
-                                        source: row.modelData.type !== "app" ? ""
+                                        source: !hasApp ? ""
                                               : isMark ? mark
-                                              : (Quickshell.iconPath(row.modelData.entry.icon, true)
+                                              : ((entry && Quickshell.iconPath(entry.icon, true))
                                                  || Quickshell.iconPath("application-x-executable", ""))
                                     }
                                     // Command: a plain white glyph, like the marks
@@ -534,7 +579,9 @@ ShellRoot {
                                     Text {
                                         id: kind
                                         anchors { right: parent.right; rightMargin: Tide.inset; verticalCenter: parent.verticalCenter }
-                                        text: row.modelData.type === "app" ? (row.isSel ? "Open" : "Application")
+                                        readonly property bool running: row.modelData.type === "app" && row.modelData.windows.length > 0
+                                        text: row.modelData.type === "app" ? (row.isSel ? (running ? "Switch to" : "Open") : (running ? "Running" : "Application"))
+                                            : row.modelData.type === "win" ? (row.isSel ? "Switch to" : row.modelData.app + " · " + row.modelData.ws)
                                             : row.modelData.type === "clip" ? (row.isSel ? "Copy" : (row.modelData.info || ""))
                                             : (row.isSel ? "Run" : "Command")
                                         color: root.faint
@@ -552,7 +599,7 @@ ShellRoot {
                                             const i = root.selectable.indexOf(row.index);
                                             if (i >= 0 && i !== root.selected) root.selected = i;
                                         }
-                                        onClicked: root.activate(row.modelData)
+                                        onClicked: (m) => root.activate(row.modelData, m.modifiers & Qt.ShiftModifier)
                                     }
                                 }
                             }
@@ -624,10 +671,25 @@ ShellRoot {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.current && root.current.type === "cmd" ? "Run"
-                            : root.mode === "clip" ? "Copy" : "Open"
+                            : root.mode === "clip" ? "Copy"
+                            : root.currentRunning || (root.current && root.current.type === "win") ? "Switch to" : "Open"
                         color: root.dim; font { family: root.font; pixelSize: 12 }
                     }
                     Item { width: 12; height: 1 }
+                    // A running app: Shift+Enter opens another window
+                    Rectangle {
+                        visible: root.currentRunning
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 34; height: 18; radius: 5; color: root.keyBg
+                        Text { anchors.centerIn: parent; text: "⇧ ↵"; color: root.dim; font { family: root.font; pixelSize: 11 } }
+                    }
+                    Text {
+                        visible: root.currentRunning
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "New window"
+                        color: root.dim; font { family: root.font; pixelSize: 12 }
+                    }
+                    Item { visible: root.currentRunning; width: 12; height: 1 }
                     // Delete (clipboard mode): Ctrl+Backspace, pressed with the key labelled Alt
                     Rectangle {
                         visible: root.mode === "clip"
