@@ -79,8 +79,8 @@ local function focused(w)
     settleTimer:set_enabled(true)
 end
 
--- One entry per app (window class), represented by its most recently used window.
--- The window you're on always comes first.
+-- One entry per app per workspace (Ghostty on 1 and on 3 are two rows), represented by
+-- its most recently used window there. The window you're on always comes first.
 function M.apps()
     local active = hl.get_active_window()
     local wins = {}
@@ -107,8 +107,9 @@ function M.apps()
 
     local apps, seen = {}, {}
     for _, w in ipairs(wins) do
-        if not seen[w.class] then
-            seen[w.class] = true
+        local key = w.class .. "\t" .. tostring(w.workspace and w.workspace.id or 0)
+        if not seen[key] then
+            seen[key] = true
             apps[#apps + 1] = { name = pretty(w.class), window = w }
         end
     end

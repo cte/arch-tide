@@ -38,6 +38,15 @@ local function highlighted()
     local f = {}; for x in (emitted .. "\t"):gmatch("([^\t]*)\t") do f[#f + 1] = x end
     return f[5 + (tonumber(f[3]) - 1) * 4]
 end
+local function highlightedWs()  -- class@workspace of the highlighted row
+    local f = {}; for x in (emitted .. "\t"):gmatch("([^\t]*)\t") do f[#f + 1] = x end
+    local i = (tonumber(f[3]) - 1) * 4
+    return f[5 + i] .. "@" .. f[8 + i]
+end
+local function rows()            -- how many rows the panel shows
+    local n = 0; for _ in emitted:gmatch("\t") do n = n + 1 end
+    return (n - 3) // 4
+end
 local function altTab()        -- tap: press, then release on the next poll
     held = true; sw.start(1); local h = highlighted(); held = false; advance(50); return h
 end
@@ -58,3 +67,13 @@ check("history lagging behind focus", altTab(), "google-chrome")
 -- nothing focused (empty workspace): go to the last app used
 advance(1000); active = nil
 check("on an empty workspace", altTab(), "google-chrome")
+-- the same app on two workspaces: a row for each, and Alt+Tab goes between them
+local D = W("d", "com.mitchellh.ghostty", 3)
+table.insert(wins, D)
+advance(1000); setFocus(B); advance(1000); setFocus(D); advance(1000)
+held = true; sw.start(1); local n = rows(); local h = highlightedWs(); held = false; advance(50)
+check("Ghostty on 1 and 3 are two rows", n, 4)
+check("on Ghostty (3), previous Ghostty (1)", h, "com.mitchellh.ghostty@1")
+advance(1000)
+held = true; sw.start(1); h = highlightedWs(); held = false; advance(50)
+check("and back to Ghostty (3)", h, "com.mitchellh.ghostty@3")
