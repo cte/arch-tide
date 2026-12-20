@@ -3,7 +3,7 @@
 -- With kb_options = "ctrl:swap_lalt_lctl", the key next to Space (physical Alt,
 -- where Cmd sits on a Mac) sends Ctrl, so the switcher lives on CTRL + Tab:
 --
---   hold Cmd-key, tap Tab     step through apps, most recently used first
+--   hold Cmd-key, tap Tab     step through windows, most recently used first
 --   ... + Shift+Tab or `      step backwards
 --   ... + arrow keys          move the selection
 --   ... + Escape              cancel, stay where you were
@@ -79,8 +79,8 @@ local function focused(w)
     settleTimer:set_enabled(true)
 end
 
--- One entry per app per workspace (Ghostty on 1 and on 3 are two rows), represented by
--- its most recently used window there. The window you're on always comes first.
+-- One entry per window (three Ghosttys are three rows, told apart by their titles),
+-- most recently used first. The window you're on always comes first.
 function M.apps()
     local active = hl.get_active_window()
     local wins = {}
@@ -105,13 +105,9 @@ function M.apps()
     end
     table.sort(wins, before)
 
-    local apps, seen = {}, {}
+    local apps = {}
     for _, w in ipairs(wins) do
-        local key = w.class .. "\t" .. tostring(w.workspace and w.workspace.id or 0)
-        if not seen[key] then
-            seen[key] = true
-            apps[#apps + 1] = { name = pretty(w.class), window = w }
-        end
+        apps[#apps + 1] = { name = pretty(w.class), window = w }
     end
     local onApp = active ~= nil and apps[1] ~= nil and apps[1].window.address == active.address
     return apps, onApp
