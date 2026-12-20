@@ -302,6 +302,12 @@ hl.config({
             clickfinger_behavior = true, -- 2-finger click = right click, 3-finger = middle
         },
     },
+    -- Focusing a window from the keyboard (Alt+Tab, Super+arrows) moves the pointer onto it,
+    -- so follow_mouse doesn't hand focus back on the next nudge. persistent_warps puts it
+    -- back where it last was in that window instead of the window's centre.
+    cursor = {
+        persistent_warps = true,
+    },
 })
 
 hl.gesture({

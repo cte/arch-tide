@@ -56,6 +56,11 @@ ShellRoot {
     // ---- state from Hyprland ----------------------------------------------
     property var    apps: []        // [{ cls, name, title, ws }] in display order
     property int    selected: 0     // 0-based
+    // Where the pointer was when the panel opened (panel coordinates), and whether it has
+    // travelled since. Until it has, hover selects nothing: a pointer resting where the
+    // panel opens (focusing a window puts it there) must not steal the selection.
+    property point  pointerStart: Qt.point(-1, -1)
+    property bool   pointerMoved: false
     property string currentWs: ""
     property bool   wanted: false   // switcher is open (panel shows after showDelay)
 
@@ -138,7 +143,10 @@ ShellRoot {
                 root.apps = list;
                 root.currentWs = f[3] || "";
                 root.selected = Math.max(0, parseInt(f[2]) - 1);
-                if (!root.wanted) { root.wanted = true; delayTimer.restart(); markList.running = true; }
+                if (!root.wanted) {
+                    root.wanted = true; delayTimer.restart(); markList.running = true;
+                    root.pointerStart = Qt.point(-1, -1); root.pointerMoved = false;
+                }
             } else if (f[1] === "hide") {
                 root.wanted = false;
                 delayTimer.stop();
@@ -215,14 +223,23 @@ ShellRoot {
                         height: root.rowHeight
 
                         // Mouse (while Cmd is held, as on macOS): moving over a row selects it,
-                        // clicking switches to it. Hover reacts only to actual movement, so a
-                        // panel that opens under a resting pointer keeps its selection.
+                        // clicking switches to it. Hover reacts only once the pointer has
+                        // travelled a few pixels since the panel opened. Qt reports a "move"
+                        // whenever a row appears under the pointer, and rows are rebuilt on
+                        // every Tab, so a resting pointer would otherwise keep selecting.
                         MouseArea {
                             anchors.fill: parent
                             anchors.leftMargin: root.gutter
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onPositionChanged: if (!row.isSel) {
+                            onPositionChanged: mouse => {
+                                if (!root.pointerMoved) {
+                                    const p = mapToItem(box, mouse.x, mouse.y);
+                                    if (root.pointerStart.x < 0) { root.pointerStart = p; return; }
+                                    if (Math.abs(p.x - root.pointerStart.x) + Math.abs(p.y - root.pointerStart.y) < 6) return;
+                                    root.pointerMoved = true;
+                                }
+                                if (row.isSel) return;
                                 root.selected = row.index;   // instant feedback; Hyprland echoes it back
                                 Hyprland.dispatch(`function() require("appswitch").select(${row.index + 1}) end`);
                             }
