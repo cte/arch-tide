@@ -32,11 +32,9 @@ tooltip label { color: @fg; padding: 10px 14px; }
 .modules-left  { margin-left: 7px; }   /* first dot sits 16px in, matching power on the right */
 .modules-right { margin-right: 6px; }
 
-/* Power. Icons all use the proportional Nerd font (set in *): the Mono variant
-   shrinks icons into one narrow cell and pads them, which made power look small */
 /* Icons are Lucide: outlines with one line weight (ttf-lucide-font). Text sharing a module,
    like the battery's percentage when low, falls back to Noto Sans. */
-#custom-apps, #custom-system, #idle_inhibitor, #pulseaudio, #backlight, #network, #bluetooth,
+#custom-apps, #idle_inhibitor, #pulseaudio, #backlight, #network, #bluetooth,
 #power-profiles-daemon, #custom-airplane, #battery, #custom-power {
     font-family: "lucide", "Noto Sans", sans-serif;
 }
@@ -75,13 +73,15 @@ tooltip label { color: @fg; padding: 10px 14px; }
 
 #custom-clock { font-weight: 500; }
 
-/* System controls (in the system drawer) */
-#idle_inhibitor, #network, #bluetooth, #power-profiles-daemon { padding: 0 7px; }
-/* First item of the system drawer: tighter on its left so, with both drawers open, grid→caffeine matches the bar's 22px rhythm */
-#idle_inhibitor { padding-left: 2px; }
-#idle_inhibitor { color: @fg-dim; font-size: 16px; }
+/* System controls: always shown, each with the hover wash the battery has */
+#idle_inhibitor, #pulseaudio, #backlight, #network, #bluetooth, #power-profiles-daemon {
+    padding: 0 7px;
+    font-size: 16px;
+}
+#idle_inhibitor:hover, #pulseaudio:hover, #backlight:hover, #network:hover, #bluetooth:hover,
+#power-profiles-daemon:hover { background: @hover; }
+#idle_inhibitor { color: @fg-dim; }
 #idle_inhibitor.activated { color: @accent; }
-#network, #bluetooth, #power-profiles-daemon { font-size: 16px; }
 #bluetooth.off, #bluetooth.disabled { color: @fg-dim; }
 #bluetooth.connected { color: @accent; }
 #network.disconnected { color: @crit; }
@@ -92,21 +92,20 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #custom-airplane { font-size: 16px; padding: 0 7px; color: @warn; }
 
 /* Battery: icon only until low */
-#battery { font-size: 16px; }
+#battery { font-size: 16px; padding: 0 4px 0 7px; }   /* 4px right: power carries 10px of its own, so the step stays 32px */
 #battery.charging, #battery.plugged { color: @accent; }
 #battery.warning:not(.charging) { color: @warn; }
 #battery.critical:not(.charging) { color: @fg; background: alpha(@crit, 0.55); }
 
-/* Drawers: a quiet trigger icon; hovering slides the group out and the whole group shares one wash */
-#apps, #system { padding: 0 8px; }
-#apps:hover, #system:hover { background: @hover; }
-#custom-apps, #custom-system {
+/* App drawer: a quiet trigger icon; hovering slides the tray out and the group shares one wash */
+#apps { padding: 0 5px 0 8px; }   /* 5px on the right: grid to caffeine is the same 32px step as the icons after it */
+#apps:hover { background: @hover; }
+#custom-apps {
     font-size: 16px;
     color: @fg-dim;
     padding: 0 2px;
 }
-#apps:hover #custom-apps, #system:hover #custom-system { color: @fg; }
-#custom-system { padding: 0 3px 0 2px; }   /* 1px more on its right evens its gap to the battery */
+#apps:hover #custom-apps { color: @fg; }
 /* Hairline between a drawer's contents and its trigger icon */
 #custom-sep {
     min-width: 1px;
@@ -116,8 +115,6 @@ tooltip label { color: @fg; padding: 10px 14px; }
     background: alpha(@fg, 0.22);
 }
 #tray { padding: 0 7px; }
-/* Volume and brightness (in the system drawer) */
-#pulseaudio, #backlight { padding: 0 7px; font-size: 16px; }
 #pulseaudio.muted { color: @fg-dim; }
 #tray > .needs-attention { -gtk-icon-effect: highlight; }
 

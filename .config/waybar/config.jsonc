@@ -15,7 +15,12 @@
     ],
     "modules-right": [
         "group/apps",
-        "group/system",
+        "idle_inhibitor",
+        "pulseaudio",
+        "backlight",
+        "network",
+        "bluetooth",
+        "power-profiles-daemon",
         "custom/airplane",
         "battery",
         "custom/power"
@@ -113,8 +118,8 @@
         ],
         "tooltip-format": "{capacity}%  ·  {timeTo}  ·  {power:.1f} W"
     },
-    // Two hover drawers, each behind its own icon; contents slide out to the left.
-    // Apps (grid): the tray. System (toggles): caffeine, volume, brightness, Wi-Fi, power profile.
+    // The app tray sits in a hover drawer behind the grid icon and slides out to the left.
+    // (The system icons beside it are always shown.)
     "group/apps": {
         "orientation": "horizontal",
         "drawer": {
@@ -133,34 +138,8 @@
         "format": " ",
         "tooltip": false
     },
-    "custom/sep#system": {
-        "format": " ",
-        "tooltip": false
-    },
     "custom/apps": {
         "format": "",
-        "tooltip": false
-    },
-    "group/system": {
-        "orientation": "horizontal",
-        "drawer": {
-            "transition-duration": 200,
-            "transition-left-to-right": false,
-            "children-class": "drawer-child"
-        },
-        "modules": [
-            "custom/system",
-            "idle_inhibitor",
-            "pulseaudio",
-            "backlight",
-            "network",
-            "bluetooth",
-            "power-profiles-daemon",
-            "custom/sep#system"
-        ]
-    },
-    "custom/system": {
-        "format": "",
         "tooltip": false
     },
     // Volume and brightness: the icon alone shows the level (low/mid/high);

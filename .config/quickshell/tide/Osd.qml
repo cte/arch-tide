@@ -1,5 +1,5 @@
-// Volume / brightness pop-up: a small Tide glass pill near the bottom of the screen,
-// shown for a moment whenever a level changes.
+// Volume / brightness pop-up: a small Tide glass pill at the top right, just under the bar
+// (near its volume and brightness icons), shown for a moment whenever a level changes.
 //   Volume and mute:  follows PipeWire's default output (any change, from keys or the bar).
 //   Microphone mute:  follows the default input's mute.
 //   Brightness:       Hyprland's brightness keys send an "osd\tbrightness" custom event
@@ -18,7 +18,8 @@ Scope {
     readonly property int holdMs: 1200        // how long the pill stays after the last change
     readonly property int pillWidth: 232
     readonly property int pillHeight: 44
-    readonly property int bottomGap: 96
+    readonly property int topGap: 8           // below the bar, like notifications
+    readonly property int rightGap: 12        // in line with the windows' right edge (gaps_out)
 
     property string kind: "volume"            // volume | brightness | mic
     property real   level: 0                  // 0..1
@@ -87,11 +88,11 @@ Scope {
             for (const s of Quickshell.screens) if (m && s.name === m.name) return s;
             return Quickshell.screens[0];
         }
-        anchors.bottom: true
-        margins.bottom: osd.bottomGap
+        anchors { top: true; right: true }
+        margins { top: osd.topGap; right: osd.rightGap }
         implicitWidth: osd.pillWidth
         implicitHeight: osd.pillHeight
-        exclusionMode: ExclusionMode.Ignore
+        exclusionMode: ExclusionMode.Normal                // below the bar, not over it
         color: "transparent"
         mask: Region {}                                    // never takes clicks
         WlrLayershell.namespace: "tide-osd"
