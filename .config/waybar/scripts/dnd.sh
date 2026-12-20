@@ -4,7 +4,8 @@
 # turned itself on while the screen is shared.
 case "$(qs -c tide ipc call notifications dndReason 2>/dev/null)" in
 on)
-    printf '{"text": "\xee\x81\x9a", "class": "on", "tooltip": "Do not disturb: notifications go quietly to quick settings\\nCritical ones still show. Click to open quick settings"}\n' ;;
+    until=$(qs -c tide ipc call notifications dndUntil 2>/dev/null)
+    printf '{"text": "\xee\x81\x9a", "class": "on", "tooltip": "Do not disturb%s: notifications go quietly to quick settings\\nCalls, calendar and alarms still show. Click to open quick settings"}\n' "${until:+ until $until}" ;;
 sharing)
     printf '{"text": "\xee\x81\x9a", "class": "on", "tooltip": "Do not disturb, while your screen is shared\\nNotifications go quietly to quick settings; critical ones still show"}\n' ;;
 *)

@@ -639,7 +639,7 @@ Scope {
                 Item {
                     id: pages
                     width: parent.width
-                    readonly property int current: ["main", "wifi", "bt", "sound", "power", "awake"].indexOf(qs.page)
+                    readonly property int current: ["main", "wifi", "bt", "sound", "power", "awake", "dnd"].indexOf(qs.page)
 
                     // ---------------------------------------------------------- main
                     Column {
@@ -707,9 +707,11 @@ Scope {
                             }
                             Tile {
                                 width: parent.cell; icon: qs.notes.quiet ? "bell-off" : "bell"; title: "Do not disturb"
-                                on: qs.notes.quiet
-                                sub: qs.notes.dnd ? "Notifications held" : qs.notes.autoQuiet ? "On while sharing screen" : "Off"
+                                on: qs.notes.quiet; more: true
+                                sub: qs.notes.dnd ? (qs.notes.dndUntil ? "Until " + qs.notes.untilText(qs.notes.dndUntil) : "Notifications held")
+                                     : qs.notes.autoQuiet ? "On while sharing screen" : "Off"
                                 onToggled: qs.notes.toggleQuiet()
+                                onOpened: qs.openPage("dnd", qs.opener)
                             }
                             Tile {     // the odd one out: a row of its own
                                 width: parent.width; icon: "sunset"; title: "Night light"
@@ -1080,6 +1082,32 @@ Scope {
                                 active: chosen
                                 trailing: chosen ? "check" : ""
                                 onClicked: qs.stayAwake(modelData)
+                            }
+                        }
+                    }
+
+                    // ---------------------------------------------------------- Do not disturb
+                    Column {
+                        width: parent.width; spacing: 4
+                        visible: qs.page === "dnd"
+                        PageHead { title: "Do not disturb"; hasSwitch: true; on: qs.notes.quiet
+                                   onToggled: qs.notes.toggleQuiet() }
+                        Label { x: 10; width: parent.width - 20; height: 44; verticalAlignment: Text.AlignVCenter; wrapMode: Text.Wrap
+                                text: "Notifications wait quietly here. Calls, calendar and alarms still come through."
+                                color: Tide.dim; font.pixelSize: Tide.sizeSmall }
+                        Repeater {
+                            model: [{ m: 0, t: "Until I turn it off" }, { m: 60, t: "For 1 hour" }, { m: 180, t: "For 3 hours" },
+                                    { m: -1, t: "Until tomorrow morning" }]
+                            delegate: Row2 {
+                                required property var modelData
+                                readonly property bool chosen: qs.notes.dnd && qs.notes.dndMinutes === modelData.m
+                                width: parent.width
+                                icon: modelData.m === 0 ? "bell-off" : "timer"
+                                title: modelData.t
+                                sub: chosen && qs.notes.dndUntil ? "Until " + qs.notes.untilText(qs.notes.dndUntil) : ""
+                                active: chosen
+                                trailing: chosen ? "check" : ""
+                                onClicked: qs.notes.quietFor(modelData.m)
                             }
                         }
                     }

@@ -21,6 +21,9 @@
 //   history    capped at the newest 100 (critical ones are kept).
 //   keys       Super+Backspace dismisses the newest banner, Super+Return opens it,
 //              Super+Shift+D toggles Do not disturb (hyprland.lua, via the IPC below).
+//   DND        on until turned off, or for a while (quick settings: 1 hour, 3 hours, until
+//              tomorrow morning). Calls (category call.*) and the apps in dndAllowApps still
+//              come through, like critical ones.
 
 import QtQuick
 import Quickshell
@@ -38,17 +41,44 @@ Scope {
         id: persist
         reloadableId: "notifications"
         property bool dnd: false
+        property real dndUntil: 0         // ms; 0 = until turned off
+        property int dndMinutes: 0        // the choice behind it: 0, minutes, or -1 (tomorrow morning)
         property var times: ({})
     }
     property alias dnd: persist.dnd
+    property alias dndUntil: persist.dndUntil
+    property alias dndMinutes: persist.dndMinutes
+    // Do not disturb for a while: minutes, or -1 for "until 8 tomorrow morning"; 0 = no end
+    function quietFor(minutes) {
+        if (minutes < 0) {
+            const d = new Date();
+            if (d.getHours() >= 8) d.setDate(d.getDate() + 1);
+            d.setHours(8, 0, 0, 0);
+            dndUntil = d.getTime();
+        } else dndUntil = minutes ? Date.now() + minutes * 60000 : 0;
+        dndMinutes = minutes;
+        dnd = true;
+    }
+    Timer {
+        interval: 15000; running: notifs.dnd && notifs.dndUntil > 0; repeat: true
+        onTriggered: if (Date.now() >= notifs.dndUntil) { notifs.dnd = false; notifs.dndUntil = 0; }
+    }
+    // Still shown during Do not disturb: apps whose name or desktop entry contains one of these
+    readonly property var dndAllowApps: ["calendar", "alarm", "clock", "reminder"]
+    function allowedWhileQuiet(n) {
+        if (n.urgency === NotificationUrgency.Critical) return true;
+        if (/^(x-[a-z]+\.)?call/.test(n.hints["category"] || "")) return true;
+        const who = ((n.appName || "") + " " + (n.desktopEntry || "")).toLowerCase();
+        return dndAllowApps.some(a => who.includes(a));
+    }
     property bool sharing: false          // the screen is being shared (shell.qml, from Privacy.qml)
     property bool autoAllowed: true       // turned off by hand during this sharing
     onSharingChanged: autoAllowed = true
     readonly property bool autoQuiet: sharing && autoAllowed
     readonly property bool quiet: dnd || autoQuiet
     function toggleQuiet() {
-        if (quiet) { dnd = false; if (sharing) autoAllowed = false; }
-        else dnd = true;
+        if (quiet) { dnd = false; dndUntil = 0; if (sharing) autoAllowed = false; }
+        else { dndUntil = 0; dndMinutes = 0; dnd = true; }
     }
     property bool panelOpen: false        // quick settings is showing the list
     readonly property int maxPopups: 3
@@ -71,7 +101,7 @@ Scope {
         bodyHyperlinksSupported: true
         actionsSupported: true
         imageSupported: true
-        extraHints: ["x-canonical-private-synchronous", "sound-file", "sound-name", "suppress-sound"]
+        extraHints: ["x-canonical-private-synchronous", "sound-file", "sound-name", "suppress-sound", "category"]
 
         onNotification: (n) => {
             const tag = n.hints["x-canonical-private-synchronous"];
@@ -84,7 +114,7 @@ Scope {
             notifs.times = t;
             notifs.now = Date.now();
             n.closed.connect(() => { notifs.unpop(n); notifs.forget(n); });
-            const loud = !notifs.quiet || n.urgency === NotificationUrgency.Critical;
+            const loud = !notifs.quiet || notifs.allowedWhileQuiet(n);
             if (loud) notifs.chime(n);
             if (loud && !notifs.panelOpen) notifs.pop(n);
             else if (n.transient) n.expire();
@@ -99,6 +129,8 @@ Scope {
         function dnd(): void { notifs.toggleQuiet(); }
         function isDnd(): bool { return notifs.quiet; }      // for the bar's custom/dnd
         function dndReason(): string { return notifs.dnd ? "on" : notifs.autoQuiet ? "sharing" : "off"; }
+        function dndUntil(): string { return notifs.dnd && notifs.dndUntil ? notifs.untilText(notifs.dndUntil) : ""; }
+        function dndFor(minutes: int): void { notifs.quietFor(minutes); }
         // the newest banner: dismiss it, or open it (its default action, else its app)
         function dismissNewest(): void { if (notifs.popups.length) notifs.popups[0].dismiss(); }
         function activateNewest(): void { if (notifs.popups.length) notifs.activate(notifs.popups[0]); }
@@ -166,6 +198,10 @@ Scope {
     onPanelOpenChanged: if (panelOpen) { popups = []; overflow = []; }
 
     // ---- time and names --------------------------------------------------------------
+    function untilText(ms) {              // "3:15 PM", or "tomorrow 8:00 AM"
+        const d = new Date(ms), t = d.toLocaleTimeString(Qt.locale(), Locale.ShortFormat);
+        return d.toDateString() === new Date().toDateString() ? t : "tomorrow " + t;
+    }
     function clockTime(n) {               // "3:42 PM", or "Dec 18, 3:42 PM" before today
         const t = times[n.id];
         if (!t) return "";
