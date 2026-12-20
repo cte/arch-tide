@@ -224,7 +224,8 @@ Scope {
         for (const n of server.trackedNotifications.values.slice()) n.dismiss();
         popups = [];
     }
-    onPanelOpenChanged: if (panelOpen) { popups = []; overflow = []; }
+    // opening quick settings clears the pop-ups; a reply started in either ends with the switch
+    onPanelOpenChanged: { replyFor = null; if (panelOpen) { popups = []; overflow = []; } }
 
     // ---- time and names --------------------------------------------------------------
     function untilText(ms) {              // "3:15 PM", or "tomorrow 8:00 AM"
@@ -313,7 +314,9 @@ Scope {
         mask: Region { item: stack }
         WlrLayershell.namespace: "tide-notes"
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: notifs.replyFor ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+        // the keyboard only while a pop-up's reply field is open (not one in quick settings)
+        WlrLayershell.keyboardFocus: notifs.replyFor && notifs.popups.indexOf(notifs.replyFor) >= 0
+                                     ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
         Column {
             id: stack
