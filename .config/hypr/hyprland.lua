@@ -343,6 +343,9 @@ hl.bind(mainMod .. " + M", hl.dsp.event("power\ttoggle"))   -- the power menu (l
 -- The power key opens it too: logind ignores the short press (tide/system/logind-tide.conf);
 -- holding it still forces the machine off.
 hl.bind("XF86PowerOff", hl.dsp.event("power\ttoggle"))
+-- The bar's two other panels, like Windows' Win+A and Win+N
+hl.bind(mainMod .. " + A", hl.dsp.event("quick\ttoggle"))    -- quick settings
+hl.bind(mainMod .. " + N", hl.dsp.event("glance\ttoggle"))   -- glance: calendar, weather, system
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + SPACE", menu)

@@ -90,5 +90,6 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Print, Shift+Print, Super+Print | Screenshot of a region, a window, or the whole screen |
 | Super+Shift+P | Screenshot of a region, for keyboards without Print |
 | F10 | Airplane mode |
-| Click the clock or the sparklines | Glance: calendar, weather, system load |
+| Super+A, or click the system icons | Quick settings |
+| Super+N, or click the clock or the sparklines | Glance: calendar, weather, system load |
 | Super+M, power key | Power menu (log out, restart, shut down…) |
