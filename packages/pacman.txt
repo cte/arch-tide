@@ -18,6 +18,7 @@ eza
 fd
 ffmpeg
 ffmpegthumbnailer
+fprintd
 fzf
 ghostty
 git

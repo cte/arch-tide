@@ -49,6 +49,12 @@ Run it without `--force` and it only links paths that are free. `--adopt` moves 
 
 `system/install.sh` installs the rest that lives outside `~`: a logind drop-in so a short press of the power key opens the Tide power menu instead of shutting down.
 
+The lock screen also unlocks with a fingerprint. Enrol a finger once:
+
+```bash
+fprintd-enroll
+```
+
 ### Other machines
 
 `.config/hypr/hosts/<hostname>.lua` holds one machine's own additions; `hyprland.lua` loads it when the hostname matches. `hosts/vega.lua` is the example: a tower used over Sunshine/Moonlight, with a virtual display and no idle lock or screen-off. On a machine that isn't `cipher`, leave out the packages for other hardware (`amd-ucode`, `vulkan-radeon`), and skip `boot/install.sh` unless it boots with systemd-boot and an encrypted disk.
