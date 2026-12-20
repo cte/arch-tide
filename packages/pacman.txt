@@ -19,6 +19,7 @@ fd
 ffmpeg
 ffmpegthumbnailer
 fprintd
+framework-system
 fzf
 ghostty
 git

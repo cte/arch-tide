@@ -168,6 +168,9 @@
         "format": "{icon}",
         "format-warning": "{icon}<span font_family='Noto Sans' size='smaller' rise='2.8pt'> {capacity}%</span>",
         "format-critical": "{icon}<span font_family='Noto Sans' size='smaller' rise='2.8pt'> {capacity}%</span>",
+        // Plugging in at a low level keeps the number (with the bolt) until it's past 25%
+        "format-charging-warning": "<span font_family='Noto Sans' size='smaller' rise='2.8pt'> {capacity}%</span>",
+        "format-charging-critical": "<span font_family='Noto Sans' size='smaller' rise='2.8pt'> {capacity}%</span>",
         "format-charging": "",
         "format-plugged": "",
         "format-icons": [
