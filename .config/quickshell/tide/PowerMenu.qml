@@ -1,7 +1,9 @@
 // Power menu: a Tide glass panel like the Cmd+Tab switcher.
 // Open/close: Hyprland custom event "power\ttoggle" (Waybar's power button sends it via
 // ~/.config/waybar/scripts/power-menu.sh). Keys: Up/Down, Enter, Esc; or hover and click.
-// Clicking outside the panel closes it.
+// Clicking outside the panel closes it. Log out, Restart and Shut down end the session, so they
+// take a second press (Enter or click) within a few seconds, then close apps gracefully first
+// with hyprshutdown, which waits for each app and shows any that won't quit.
 
 import QtQuick
 import Quickshell
@@ -18,23 +20,36 @@ Scope {
     property int  selected: 0
     property var  hoverOrigin: null    // hover selects only after the pointer really moves
 
+    // hyprshutdown closes every app gracefully, then exits Hyprland and runs --post-cmd.
+    function ending(label, post) {
+        const args = ["hyprshutdown", "-t", label];
+        if (post) args.push("-p", post);
+        return ["sh", "-c", "command -v hyprshutdown >/dev/null 2>&1 && exec \"$@\" || hyprctl dispatch 'hl.dsp.exit()'", "sh"].concat(args);
+    }
     readonly property var actions: [
         { name: "Lock",      glyph: 0xE10B, cmd: ["loginctl", "lock-session"] },
         { name: "Sleep",     glyph: 0xE11E, cmd: ["systemctl", "suspend"] },
-        { name: "Log out",   glyph: 0xE10E, cmd: ["sh", "-c", "command -v hyprshutdown >/dev/null 2>&1 && exec hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"] },
-        { name: "Restart",   glyph: 0xE149, cmd: ["systemctl", "reboot"] },
-        { name: "Shut down", glyph: 0xE140, cmd: ["systemctl", "poweroff"] },
+        { name: "Log out",   glyph: 0xE10E, confirm: "Press again to log out",   cmd: ending("Logging out…", "") },
+        { name: "Restart",   glyph: 0xE149, confirm: "Press again to restart",   cmd: ending("Restarting…", "systemctl reboot") },
+        { name: "Shut down", glyph: 0xE140, confirm: "Press again to shut down", cmd: ending("Shutting down…", "systemctl poweroff") },
     ]
+    property int armed: -1                 // the row waiting for its second press
 
     function toggle() {
         if (open) { open = false; return; }
-        selected = 0; hoverOrigin = null; open = true;
+        selected = 0; armed = -1; hoverOrigin = null; open = true;
     }
     function run(i) {
         const a = actions[i];
+        if (!a) return;
+        if (a.confirm && armed !== i) { armed = i; selected = i; disarm.restart(); return; }
+        armed = -1;
         open = false;
-        if (a) Quickshell.execDetached(a.cmd);
+        Quickshell.execDetached(a.cmd);
     }
+    onSelectedChanged: if (selected !== armed) armed = -1
+    onOpenChanged: if (!open) armed = -1
+    Timer { id: disarm; interval: 4000; onTriggered: menu.armed = -1 }
     function hoverMoved(x, y) {
         if (hoverOrigin === true) return true;
         if (hoverOrigin === null) { hoverOrigin = Qt.point(x, y); return false; }
@@ -125,9 +140,10 @@ Scope {
                             font { family: Tide.iconFont; pixelSize: 17 }
                         }
                         Text {
+                            readonly property bool isArmed: row.index === menu.armed
                             anchors { left: glyph.right; leftMargin: 12; verticalCenter: parent.verticalCenter }
-                            text: row.modelData.name
-                            color: row.isSel ? Tide.fg : Tide.soft
+                            text: isArmed ? row.modelData.confirm : row.modelData.name
+                            color: isArmed ? Tide.warn : row.isSel ? Tide.fg : Tide.soft
                             font { family: Tide.font; pixelSize: Tide.size; weight: Font.Medium }
                         }
                         MouseArea {

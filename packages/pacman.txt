@@ -29,6 +29,7 @@ hyprland
 hyprlock
 hyprpolkitagent
 hyprshot
+hyprshutdown
 imagemagick
 jq
 libghostty-vt
