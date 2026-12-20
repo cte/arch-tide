@@ -341,8 +341,8 @@ hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + C", hl.dsp.window.close())
 hl.bind(mainMod .. " + M", hl.dsp.event("power\ttoggle"))   -- the power menu (log out, restart, ...), not an instant exit
 -- The power key opens it too: logind ignores the short press (tide/system/logind-tide.conf);
--- holding it still forces the machine off.
-hl.bind("XF86PowerOff", hl.dsp.event("power\ttoggle"))
+-- holding it still forces the machine off. On the lock screen it puts the machine to sleep.
+hl.bind("XF86PowerOff", hl.dsp.exec_cmd("~/.config/hypr/scripts/power-key.sh"), { locked = true })
 -- The bar's two other panels, like Windows' Win+A and Win+N
 hl.bind(mainMod .. " + A", hl.dsp.event("quick\ttoggle"))    -- quick settings
 hl.bind(mainMod .. " + N", hl.dsp.event("glance\ttoggle"))   -- glance: calendar, weather, system
