@@ -3,7 +3,8 @@
 
 -- Fake just enough of Hyprland's Lua API to drive appswitch.lua
 local wins, active, handlers, timers, held, emitted = {}, nil, {}, {}, false, nil
-local function W(addr, class, ws) return { address = addr, class = class, workspace = { id = ws }, mapped = true } end
+local function W(addr, class, ws) return { address = addr, class = class, workspace = { id = ws, name = tostring(ws) }, mapped = true, at = { x = 0, y = 0 } } end
+local function byAddress(sel) local addr = sel:match("^address:(.+)$"); for _, w in ipairs(wins) do if w.address == addr then return w end end end
 local A, B, C = W("a", "google-chrome", 1), W("b", "com.mitchellh.ghostty", 1), W("c", "com.anthropic.Claude", 2)
 wins = { A, B, C }
 local history = {}            -- Hyprland's focus history (most recent first), like follow_mouse makes it
@@ -20,8 +21,19 @@ hl = {
     get_active_workspace = function() return active and active.workspace or { id = 1 } end,
     on = function(ev, f) handlers[ev] = handlers[ev] or {}; table.insert(handlers[ev], f) end,
     timer = function(f, o) local t = { f = f, on = false, every = o.timeout, acc = 0 }; function t:set_enabled(v) self.on = v; if v then self.acc = 0 end end; table.insert(timers, t); return t end,
-    dispatch = function(d) if d and d.focus then setFocus(d.focus) elseif d and d.event then emitted = d.event end end,
-    dsp = { event = function(s) return { event = s } end, focus = function(o) return { focus = o.window } end, submap = function() return {} end },
+    dispatch = function(d)
+        if not d then return end
+        if d.focus then setFocus(d.focus)
+        elseif d.event then emitted = d.event
+        elseif d.close then
+            for i, w in ipairs(wins) do if w == d.close then table.remove(wins, i) break end end
+        elseif d.move then
+            local w = byAddress(d.move.window); local ws = d.move.workspace
+            if type(ws) == "string" then w.workspace = { id = -99, name = ws } else w.workspace = { id = ws, name = tostring(ws) } end
+        end
+    end,
+    dsp = { event = function(s) return { event = s } end, focus = function(o) return { focus = o.window } end, submap = function() return {} end,
+            window = { close = function(o) return { close = byAddress(o.window) } end, move = function(o) return { move = o } end } },
     is_key_down = function() return held end,
     notification = {},
 }
@@ -84,3 +96,21 @@ advance(1000); setFocus(E); advance(1000); setFocus(F); advance(1000)
 held = true; sw.start(1); n = rows(); h = highlighted(); held = false; advance(50)
 check("three Ghosttys on 3 are three rows", n, 6)
 check("on one Ghostty, previous is another Ghostty", active.address, "e")
+-- Cmd + `: the app's windows in turn (workspace, then position), wrapping round
+advance(1000); setFocus(F); advance(1000)
+local order = {}
+for _ = 1, 4 do sw.cycle(1); order[#order + 1] = active.address end
+check("Cmd+` goes round the Ghosttys", table.concat(order, ","), "b,d,e,f")
+-- minimize: off to special:minimized, listed last as "–", and a quick tap skips it
+setFocus(A); advance(1000); sw.minimize()
+check("minimized", A.workspace.name, "special:minimized")
+setFocus(C); advance(1000)
+check("a quick tap skips the minimized window", altTab(), "com.mitchellh.ghostty")
+-- picking it from the switcher brings it back to the current workspace
+held = true; sw.start(1); sw.select(rows()); local last = highlightedWs(); held = false; advance(50)
+check("minimized row is listed last, as –", last, "google-chrome@–")
+check("and picking it brings it here", A.workspace.id, active.workspace.id)
+-- Cmd + W in the switcher closes the selected window and keeps the switcher open
+advance(1000)
+held = true; sw.start(1); local before = rows(); sw.closeSelected(false); local after = rows(); held = false; advance(50)
+check("Cmd+W closes one row", before - after, 1)

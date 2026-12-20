@@ -7,7 +7,14 @@
 --   ... + Shift+Tab or `      step backwards
 --   ... + arrow keys          move the selection
 --   ... + Escape              cancel, stay where you were
+--   ... + W                   close the selected window (the list updates in place)
+--   ... + Q                   close every window of the selected app
 --   release the Cmd-key       switch to the selected app
+--
+-- Outside the switcher:
+--   Cmd-key + `  (+ Shift)    the next (previous) window of the app you're in, like macOS
+--   Cmd-key + M               minimize: the window goes to special:minimized, listed last in
+--                             the switcher (dimmed, as "–"); picking it brings it back here
 --
 -- A quick Cmd+Tab tap jumps straight back to the previous app.
 -- The app icons show in a Quickshell panel (~/.config/quickshell/appswitch).
@@ -164,14 +171,76 @@ local function close()
     hl.dispatch(hl.dsp.submap("reset"))
 end
 
+local MINIMIZED = "special:minimized"
+local function isMinimized(w) return w.workspace ~= nil and w.workspace.name == MINIMIZED end
+
 local function commit()
     local app = state and state.apps[state.index]
     close()
     if app then
         touch(app.window.address)              -- chosen on purpose: used, no waiting
         pending = nil
+        if isMinimized(app.window) then        -- bring a minimized window back to this workspace
+            local aws = hl.get_active_workspace()
+            if aws and aws.id then
+                pcall(function() hl.dispatch(hl.dsp.window.move({ workspace = aws.id, window = "address:" .. app.window.address })) end)
+            end
+        end
         pcall(function() hl.dispatch(hl.dsp.focus({ window = app.window })) end)
     end
+end
+
+-- Cmd + W / Cmd + Q in the switcher: close the selected window, or all of its app's, and
+-- take them out of the list without closing the switcher.
+local function closeSelected(wholeApp)
+    if not state then return end
+    local sel = state.apps[state.index]
+    if not sel then return end
+    local keep = {}
+    for i, app in ipairs(state.apps) do
+        local hit = app == sel or (wholeApp and app.window.class == sel.window.class)
+        if hit then
+            pcall(function() hl.dispatch(hl.dsp.window.close({ window = "address:" .. app.window.address })) end)
+        else
+            keep[#keep + 1] = app
+        end
+        if hit and i < state.index then state.index = state.index - 1 end
+    end
+    state.apps = keep
+    if #keep == 0 then return close() end
+    state.index = math.min(state.index, #keep)
+    render()
+end
+
+-- Cmd + `: the app's windows in a steady order (workspace, then position), so repeated
+-- presses go round all of them; minimized ones and other apps are skipped.
+function M.cycle(by)
+    local a = hl.get_active_window()
+    if not a or a.class == "" then return end
+    local same = {}
+    for _, w in ipairs(hl.get_windows({ mapped = true })) do
+        if w.class == a.class and not w.hidden and not w.pinned and w.workspace and w.workspace.id > 0 then
+            same[#same + 1] = w
+        end
+    end
+    if #same < 2 then return end
+    table.sort(same, function(x, y)
+        if x.workspace.id ~= y.workspace.id then return x.workspace.id < y.workspace.id end
+        if x.at.y ~= y.at.y then return x.at.y < y.at.y end
+        if x.at.x ~= y.at.x then return x.at.x < y.at.x end
+        return x.address < y.address
+    end)
+    local i = 1
+    for k, w in ipairs(same) do if w.address == a.address then i = k end end
+    local target = same[((i - 1 + by) % #same) + 1]
+    touch(target.address)
+    hl.dispatch(hl.dsp.focus({ window = target }))
+end
+
+function M.minimize()
+    local a = hl.get_active_window()
+    if not a or a.class == "" or isMinimized(a) then return end
+    hl.dispatch(hl.dsp.window.move({ workspace = MINIMIZED, follow = false, window = "address:" .. a.address }))
 end
 
 -- Mouse, from the Quickshell panel (rows are 1-based): hovering a row selects it,
@@ -200,6 +269,7 @@ end
 local function wsinfo(win)
     local ws = win.workspace
     local id = ws and ws.id or 0
+    if ws and ws.name == "special:minimized" then return 999, "–" end   -- after the workspaces
     if id < 0 then return 1000 - id, "·" end
     return id, tostring(id)
 end
@@ -223,7 +293,11 @@ function M.start(by)
     -- ... but the first press still lands on the app you used before this one
     -- (Shift: the least recent), so a quick Cmd+Tab jumps straight back. With no app
     -- focused (an empty workspace, the drop-down terminal) it lands on the last one used.
-    local target = (by >= 0) and (onApp and mru[2] or mru[1]) or mru[#mru]
+    local live = {}                             -- a quick tap never restores a minimized window
+    for _, app in ipairs(mru) do if not isMinimized(app.window) then live[#live + 1] = app end end
+    if #live == 0 then live = mru end
+    local target = (by >= 0) and (onApp and live[2] or live[1]) or live[#live]
+    target = target or mru[#mru]
     local index = 1
     for i, app in ipairs(apps) do if app == target then index = i end end
     local current = ""                          -- the workspace you're on, for the panel
@@ -251,6 +325,8 @@ function M.setup()
     })
 
     hl.define_submap("appswitch", function()
+        hl.bind("CTRL + W",           function() closeSelected(false) end, { dont_inhibit = true })
+        hl.bind("CTRL + Q",           function() closeSelected(true) end,  { dont_inhibit = true })
         hl.bind("CTRL + Tab",         function() step(1) end,  { repeating = true })
         hl.bind("CTRL + SHIFT + Tab", function() step(-1) end, { repeating = true })
         hl.bind("CTRL + grave",       function() step(-1) end, { repeating = true })
@@ -269,6 +345,10 @@ function M.setup()
         hl.bind("Escape",             close)
     end)
 
+    hl.bind("CTRL + grave",         function() M.cycle(1) end,  { desc = "Next window of this app" })
+    hl.bind("CTRL + SHIFT + grave", function() M.cycle(-1) end, { desc = "Previous window of this app" })
+    hl.bind("CTRL + M",             M.minimize,                 { desc = "Minimize" })
+
     -- Physical Ctrl + Tab arrives as Alt + Tab after the swap: pass it on as Ctrl + Tab.
     hl.bind("ALT + Tab",         hl.dsp.send_shortcut({ mods = "CTRL",       key = "Tab" }))
     hl.bind("ALT + SHIFT + Tab", hl.dsp.send_shortcut({ mods = "CTRL SHIFT", key = "Tab" }))
@@ -278,5 +358,6 @@ end
 hl.on("window.active", function(w) if not state then focused(w) end end)
 
 M.cancel = close   -- for testing from `hyprctl repl`
+M.closeSelected = closeSelected
 
 return M

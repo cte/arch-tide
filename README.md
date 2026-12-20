@@ -79,6 +79,9 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | --- | --- |
 | Super+Space | Command palette |
 | Alt+Tab (+Shift) | App switcher: next (previous) app, the Mac's Cmd+Tab |
+| …then W / Q | Close the selected window / all of its app's windows |
+| Alt+\` (+Shift) | Next (previous) window of the app you're in |
+| Alt+M | Minimize (listed last in the switcher; pick it to bring it back) |
 | Super+Shift+V | Clipboard history (Enter copies, Alt+⌫ deletes) |
 | Super+Ctrl+↑, or 3-finger swipe up | Mission Control (Super+Ctrl+↓, a swipe down or Esc closes) |
 | Super+Q / E | Terminal / files (Yazi) |

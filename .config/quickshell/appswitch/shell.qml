@@ -219,6 +219,7 @@ ShellRoot {
                         readonly property bool firstInWs: index === 0 || root.apps[index - 1].ws !== modelData.ws
                         readonly property bool lastInWs: index === root.apps.length - 1 || root.apps[index + 1].ws !== modelData.ws
                         readonly property bool isCurrentWs: modelData.ws === root.currentWs
+                        opacity: modelData.ws === "–" && !isSel ? 0.55 : 1     // minimized (appswitch.lua)
                         width: list.width
                         height: root.rowHeight
 
