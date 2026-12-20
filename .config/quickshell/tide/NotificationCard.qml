@@ -32,11 +32,16 @@ Rectangle {
 
     readonly property string mark: card.n ? card.store.markFor(card.n) : ""
     // a sender picture (image hint) is drawn round; an icon file passed as the app icon
-    // (notify-send -i /path.png) arrives as the image too, and goes in the tile instead
-    readonly property bool iconAsImage: card.n !== null && card.n.image !== "" && card.n.image === card.n.appIcon
+    // (notify-send -i /path.png, a screenshot's thumbnail) arrives as an image://icon/ image
+    // with no app icon, and goes in the tile instead
+    readonly property bool iconAsImage: card.n !== null && card.n.image !== ""
+        && (card.n.image === card.n.appIcon || card.n.image.startsWith("image://icon/"))
     readonly property string avatar: card.n && card.n.image && !iconAsImage ? card.n.image : ""
+    // a picture file as the icon (a screenshot): fills the tile, cropped to it
+    readonly property string thumb: iconAsImage && card.n.image.startsWith("image://icon//")
+        ? "file://" + card.n.image.slice("image://icon/".length) : ""
     readonly property string appIcon: {
-        if (!card.n || mark !== "" || avatar !== "") return "";
+        if (!card.n || mark !== "" || avatar !== "" || thumb !== "") return "";
         const name = card.n.appIcon || card.n.desktopEntry || "";
         if (name.startsWith("/")) return "file://" + name;
         if (name.startsWith("file:") || name.startsWith("image:")) return name;
@@ -80,9 +85,16 @@ Rectangle {
                         visible: card.mark === "" && card.appIcon !== ""
                         source: card.appIcon
                     }
+                    ClippingRectangle {
+                        anchors.fill: parent; anchors.margins: 1; radius: 9
+                        visible: card.thumb !== ""
+                        color: "transparent"
+                        Image { anchors.fill: parent; source: card.thumb; fillMode: Image.PreserveAspectCrop
+                                asynchronous: true; sourceSize { width: 96; height: 96 } }
+                    }
                     Text {
                         anchors.centerIn: parent
-                        visible: card.mark === "" && card.appIcon === ""
+                        visible: card.mark === "" && card.appIcon === "" && card.thumb === ""
                         text: String.fromCodePoint(0xE059)      // Lucide bell
                         color: Tide.fg; font { family: Tide.iconFont; pixelSize: 16 }
                     }

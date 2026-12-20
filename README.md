@@ -101,6 +101,8 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Super+Alt+←/→ | Previous/next wallpaper |
 | Print, Shift+Print, Super+Print | Screenshot of a region, a window, or the whole screen |
 | Super+Shift+P | Screenshot of a region, for keyboards without Print |
+| Super+Shift+R | Record the screen: drag a region or click a screen; again (or the red dot in the bar) stops |
+| Super+Shift+T | Copy the text in a region (OCR) |
 | F10 | Airplane mode |
 | Super+A, or click the system icons | Quick settings |
 | Super+N, or click the clock or the sparklines | Glance: calendar, weather, system load |

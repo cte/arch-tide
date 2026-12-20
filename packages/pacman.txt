@@ -25,6 +25,8 @@ ghostty
 git
 git-lfs
 github-cli
+gpu-screen-recorder
+grim
 gvfs
 hypridle
 hyprland
@@ -65,6 +67,8 @@ qt6-wayland
 quickshell
 resvg
 ripgrep
+satty
+slurp
 starship
 sudo
 tailscale

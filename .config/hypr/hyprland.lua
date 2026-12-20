@@ -473,10 +473,16 @@ hl.bind("XF86MonBrightnessUp",   brightness("5%+"), { locked = true, repeating =
 hl.bind("XF86MonBrightnessDown", brightness("5%-"), { locked = true, repeating = true })
 
 -- Screenshots (hyprshot): saved to ~/Pictures/Screenshots and copied to the clipboard
-hl.bind("Print",                    hl.dsp.exec_cmd("hyprshot -m region -o ~/Pictures/Screenshots"))
-hl.bind("SHIFT + Print",            hl.dsp.exec_cmd("hyprshot -m window -o ~/Pictures/Screenshots"))
-hl.bind(mainMod .. " + Print",      hl.dsp.exec_cmd("hyprshot -m output -o ~/Pictures/Screenshots"))
-hl.bind(mainMod .. " + SHIFT + P",  hl.dsp.exec_cmd("hyprshot -m region -o ~/Pictures/Screenshots")) -- for keyboards without Print
+-- Screenshots are saved and copied; the notification offers Open, Annotate, Show in Files, Delete
+local function shot(mode)   -- (hyprshot takes everything after -- as the command)
+    return hl.dsp.exec_cmd("hyprshot -s -m " .. mode .. " -o ~/Pictures/Screenshots -- ~/.config/hypr/scripts/saved-notify.sh")
+end
+hl.bind("Print",                    shot("region"))
+hl.bind("SHIFT + Print",            shot("window"))
+hl.bind(mainMod .. " + Print",      shot("output"))
+hl.bind(mainMod .. " + SHIFT + P",  shot("region")) -- for keyboards without Print
+hl.bind(mainMod .. " + SHIFT + R",  hl.dsp.exec_cmd("~/.config/hypr/scripts/record.sh"))   -- record the screen (again: stop)
+hl.bind(mainMod .. " + SHIFT + T",  hl.dsp.exec_cmd("~/.config/hypr/scripts/ocr.sh"))      -- copy the text in a region
 
 -- Wallpapers (Waypaper Engine + awww). With a playlist running these step through
 -- the playlist; otherwise random picks from all images and arrows walk history.

@@ -23,6 +23,7 @@
         "modules": [ "custom/clock", "image#load" ]
     },
     "modules-right": [
+        "custom/recording",
         "group/apps",
         "custom/dot#apps",
         "group/controls",
@@ -86,6 +87,15 @@
         "interval": "once",
         "signal": 11,
         "on-click": "~/.config/waybar/scripts/quick-settings.sh"
+    },
+
+    // Screen recording (Super+Shift+R): a red dot while recording; click it to stop and save
+    "custom/recording": {
+        "exec": "~/.config/hypr/scripts/record.sh status",
+        "return-type": "json",
+        "interval": "once",
+        "signal": 12,
+        "on-click": "~/.config/hypr/scripts/record.sh"
     },
 
     // Do not disturb: shown only while it's on
