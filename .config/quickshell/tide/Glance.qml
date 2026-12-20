@@ -436,7 +436,7 @@ Scope {
         color: "transparent"
         WlrLayershell.namespace: "tide-glance"
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: gl.open ? (gl.editing ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.OnDemand) : WlrKeyboardFocus.None
+        WlrLayershell.keyboardFocus: gl.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None   // Esc works at once
 
         MouseArea { anchors.fill: parent; enabled: gl.open; onClicked: gl.close() }
 
