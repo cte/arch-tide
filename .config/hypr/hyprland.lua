@@ -501,6 +501,7 @@ hl.bind(mainMod .. " + Print",      shot("output"))
 hl.bind(mainMod .. " + SHIFT + P",  shot("region")) -- for keyboards without Print
 hl.bind(mainMod .. " + SHIFT + R",  hl.dsp.exec_cmd("~/.config/hypr/scripts/record.sh"))   -- record the screen (again: stop)
 hl.bind(mainMod .. " + SHIFT + T",  hl.dsp.exec_cmd("~/.config/hypr/scripts/ocr.sh"))      -- copy the text in a region
+hl.bind("CTRL + SHIFT + 5",          hl.dsp.event("capture\ttoggle"))                 -- capture bar (Cmd+Shift+5 on a Mac)
 
 -- Wallpapers (Waypaper Engine + awww). With a playlist running these step through
 -- the playlist; otherwise random picks from all images and arrows walk history.
@@ -590,8 +591,8 @@ hl.layer_rule({
     order        = 1,
 })
 hl.layer_rule({
-    name         = "blur-tide-popups",               -- volume pill, power menu, quick settings, notifications, glance
-    match        = { namespace = "^tide-(osd|power|quick|notes|glance)$" },
+    name         = "blur-tide-popups",               -- volume pill, power menu, quick settings, notifications, glance, capture bar
+    match        = { namespace = "^tide-(osd|power|quick|notes|glance|capture|countdown)$" },
     blur         = true,
     ignore_alpha = 0.3,
 })

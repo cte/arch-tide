@@ -122,6 +122,8 @@ ShellRoot {
           action: "clip" },
         { name: "Emoji & symbols",  glyph: 0xE164, keywords: "emoji symbols kaomoji smiley special characters",
           action: "emoji" },
+        { name: "Capture…",         glyph: 0xE064, keywords: "screenshot capture record screen recording timer delay ocr",
+          cmd: ["qs", "-c", "tide", "ipc", "call", "capture", "toggle"] },
         { name: "Pick a colour",    glyph: 0xE13B, keywords: "colour color picker eyedropper hex pipette",
           cmd: [home + "/.config/hypr/scripts/pick-color.sh"] },
         { name: "Clear clipboard history", glyph: 0xE222, keywords: "clipboard clear wipe erase history",

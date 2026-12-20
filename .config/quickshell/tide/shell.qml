@@ -20,6 +20,7 @@ ShellRoot {
     Glance { id: glance; onOpenChanged: if (open) { quick.close(); power.open = false; } }
     Osd { quiet: quick.open }      // the panel's own sliders show the level while it is open
     PowerMenu { id: power; onOpenChanged: if (open) { quick.close(); glance.close(); } }
+    Capture { id: capture; onOpenChanged: if (open) { quick.close(); glance.close(); power.open = false; } }
     BatteryWatch {}
     Privacy { id: privacy }
 
