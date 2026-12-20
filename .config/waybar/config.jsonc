@@ -35,6 +35,7 @@
     "group/controls": {
         "orientation": "horizontal",
         "modules": [
+            "custom/privacy",
             "custom/dnd",
             "custom/awake",
             "pulseaudio",
@@ -78,6 +79,15 @@
     // Clicking any system icon opens quick settings, the Tide panel
     // in ~/.config/quickshell/tide/QuickSettings.qml. Scrolling volume still changes it.
     // Stay awake: lit while the panel's "Stay awake" tile is on (see scripts/awake.sh)
+    // Microphone, camera and screen sharing: shown only while in use (quickshell/tide/Privacy.qml)
+    "custom/privacy": {
+        "exec": "~/.config/waybar/scripts/privacy.sh",
+        "return-type": "json",
+        "interval": "once",
+        "signal": 11,
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
+    },
+
     // Do not disturb: shown only while it's on
     "custom/dnd": {
         "exec": "~/.config/waybar/scripts/dnd.sh",
