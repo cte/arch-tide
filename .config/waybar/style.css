@@ -2,6 +2,8 @@
    Colours, fonts and the tooltip glass come from Tide's tokens:
    edit ~/.config/tide/tide.toml and run ~/.config/tide/apply.py --reload. */
 @import url("../tide/gen/waybar.css");
+/* Live state from quick settings: holds the controls block's highlight while it's open */
+@import url("../tide/gen/bar-state.css");
 
 * {
     font-weight: 500;

@@ -55,6 +55,17 @@ Scope {
     function close() { open = false; pskFor = ""; }
     // The password field takes keyboard focus; give it back when it goes, so Esc works.
     onPskForChanged: if (pskFor === "" && open) box.forceActiveFocus()
+
+    // The bar keeps its controls block highlighted while this is open, like macOS's menu
+    // bar: Waybar restyles itself when tide/gen/bar-state.css changes (its config has
+    // reload_style_on_change, and style.css imports the file).
+    FileView { id: barState; path: Quickshell.env("HOME") + "/.config/tide/gen/bar-state.css"; preload: false; printErrors: false }
+    function tellBar() {
+        barState.setText(open ? "#controls { background: @hover; }\n"
+                              : "/* Quick settings is closed. Written by quickshell/tide/QuickSettings.qml */\n");
+    }
+    Connections { target: qs; function onOpenChanged() { qs.tellBar(); } }
+    Component.onCompleted: tellBar()
     function back() { if (page !== "main") { page = "main"; pskFor = ""; } else close(); }
 
     // Also from a shell:  qs -c tide ipc call quick toggle   (or: open wifi | bt | sound | power)

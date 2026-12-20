@@ -7,6 +7,9 @@
     "margin-left": 0,
     "margin-right": 0,
     "spacing": 2,
+    // Restyle without a restart when style.css or a file it imports changes; quick settings
+    // rewrites tide/gen/bar-state.css as it opens and closes.
+    "reload_style_on_change": true,
     "modules-left": [
         "hyprland/workspaces"
     ],

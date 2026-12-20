@@ -64,6 +64,10 @@ def main():
     }
 
     # ---- Waybar (GTK3 CSS: @define-color; values can't be variables, so a few rules too)
+    # Live state the bar imports; quick settings rewrites it as it opens and closes. Only
+    # created here, so running this with the panel open doesn't undo its highlight.
+    if not os.path.exists(os.path.join(GEN, "bar-state.css")):
+        write("bar-state.css", "/* Quick settings is closed. Written by quickshell/tide/QuickSettings.qml */\n")
     write("waybar.css", f"""/* {HEADER} */
 @define-color glass   {css(*d['bar'])};
 @define-color panel   {css(*d['glass'])};
