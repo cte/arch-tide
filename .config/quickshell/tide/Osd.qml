@@ -26,6 +26,7 @@ Scope {
     property bool   muted: false
     property bool   shown: false
     property bool   ready: false              // ignore the initial values PipeWire reports at start
+    property bool   quiet: false              // set while quick settings is open
 
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var source: Pipewire.defaultAudioSource
@@ -35,7 +36,7 @@ Scope {
     Timer { id: hideTimer; interval: osd.holdMs; onTriggered: osd.shown = false }
 
     function show(k, l, m) {
-        if (!ready) return;
+        if (!ready || quiet) return;
         kind = k; level = Math.max(0, Math.min(1, l)); muted = m;
         shown = true;
         hideTimer.restart();

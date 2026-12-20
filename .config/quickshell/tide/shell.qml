@@ -2,12 +2,14 @@
 // Tide's small pop-ups, in one Quickshell process: run with  qs -c tide
 //   Osd.qml        volume / brightness / mic pill
 //   PowerMenu.qml  power menu (Waybar's power button)
+//   QuickSettings.qml  quick settings (the bar's system icons)
 // Look comes from Tide.qml, generated from ~/.config/tide/tide.toml.
 
 import QtQuick
 import Quickshell
 
 ShellRoot {
-    Osd {}
+    QuickSettings { id: quick }
+    Osd { quiet: quick.open }      // the panel's own sliders show the level while it is open
     PowerMenu {}
 }

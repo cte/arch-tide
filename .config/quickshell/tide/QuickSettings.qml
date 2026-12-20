@@ -1,0 +1,737 @@
+// Quick settings: one glass panel at the top right, under the bar.
+// Open/close: Hyprland custom event "quick\ttoggle" (the bar's system icons and its
+// now-playing chip send it via ~/.config/waybar/scripts/quick-settings.sh).
+//
+//   header      battery, then lock / sleep / power menu
+//   tiles       Wi-Fi, Bluetooth, stay awake, power mode, airplane mode, do not disturb;
+//               a tile's chevron opens its list (networks, devices, power modes)
+//   sliders     volume (its chevron picks the output) and brightness
+//   now playing any MPRIS player (Spotify, browsers, ...), when one is around
+//   notifications  count from swaync, with Clear and Open (swaync's own panel)
+//
+// Escape (or a click outside) closes it; on a list page Escape goes back first.
+
+import QtQuick
+import Quickshell
+import Quickshell.Bluetooth
+import Quickshell.Hyprland
+import Quickshell.Io
+import Quickshell.Networking
+import Quickshell.Services.Mpris
+import Quickshell.Services.Pipewire
+import Quickshell.Services.UPower
+import Quickshell.Wayland
+import Quickshell.Widgets
+
+Scope {
+    id: qs
+
+    property bool open: false
+    property string page: "main"            // main | wifi | bt | sound | power
+    readonly property int panelWidth: 404
+    readonly property int gap: 8
+
+    // Lucide glyphs (ttf-lucide-font; lucide.dev/icons)
+    readonly property var ic: ({ "wifi": 0xE1AE, "wifi-off": 0xE1AF, "wifi-low": 0xE5F8, "wifi-high": 0xE5F7,
+        "bluetooth": 0xE05C, "bluetooth-off": 0xE1B9, "bluetooth-connected": 0xE1B8, "coffee": 0xE096,
+        "gauge": 0xE1BF, "zap": 0xE1B4, "leaf": 0xE2DE, "send": 0xE152, "bell": 0xE059, "bell-off": 0xE05A,
+        "volume-x": 0xE1AC, "volume": 0xE1A9, "volume-1": 0xE1AA, "volume-2": 0xE1AB, "sun": 0xE178,
+        "sun-dim": 0xE299, "lock": 0xE10B, "moon": 0xE11E, "power": 0xE140, "chevron-right": 0xE06F,
+        "chevron-left": 0xE06E, "check": 0xE06C, "skip-back": 0xE15F, "skip-forward": 0xE160, "play": 0xE13C,
+        "pause": 0xE12E, "music": 0xE122, "battery": 0xE053, "battery-low": 0xE056, "battery-medium": 0xE057,
+        "battery-full": 0xE055, "battery-charging": 0xE054, "plug-zap": 0xE45C, "headphones": 0xE0F1,
+        "speaker": 0xE166, "settings": 0xE154, "mouse": 0xE28E, "keyboard": 0xE284, "smartphone": 0xE163,
+        "laptop": 0xE1CD, "gamepad-2": 0xE0DF })
+    function glyph(name) { return String.fromCodePoint(ic[name] || ic["settings"]); }
+
+    function toggle() {
+        if (open) { close(); return; }
+        page = "main";
+        brightRead.running = true;
+        rfkillRead.running = true;
+        open = true;
+    }
+    function close() { open = false; pskFor = ""; }
+    function back() { if (page !== "main") { page = "main"; pskFor = ""; } else close(); }
+
+    // Also from a shell:  qs -c tide ipc call quick toggle   (or: open wifi | bt | sound | power)
+    IpcHandler {
+        target: "quick"
+        function toggle(): void { qs.toggle(); }
+        function open(page: string): void { if (!qs.open) qs.toggle(); qs.page = page || "main"; }
+        function close(): void { qs.close(); }
+    }
+
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            if (event.name !== "custom") return;
+            const f = event.data.trim().split("\t");
+            if (f[0] === "quick" && f[1] === "toggle") qs.toggle();
+            if (f[0] === "osd" && f[1] === "brightness" && qs.open) brightRead.running = true;
+        }
+    }
+
+    // ---- battery ---------------------------------------------------------------------
+    readonly property var battery: UPower.displayDevice
+    readonly property real batteryPct: {
+        const p = battery ? battery.percentage : 0;
+        return p <= 1 ? p * 100 : p;
+    }
+    readonly property bool charging: battery && battery.state === UPowerDeviceState.Charging
+    readonly property bool plugged: battery && (battery.state === UPowerDeviceState.FullyCharged
+                                                || battery.state === UPowerDeviceState.PendingCharge)
+    function duration(s) {
+        const m = Math.round(s / 60);
+        if (m < 60) return m + " min";
+        return Math.floor(m / 60) + " h " + (m % 60) + " min";
+    }
+    readonly property string batteryNote: {
+        if (!battery) return "";
+        if (charging) return battery.timeToFull > 0 ? "Charging · full in " + duration(battery.timeToFull) : "Charging";
+        if (battery.state === UPowerDeviceState.FullyCharged) return "Fully charged";
+        if (plugged) return "Plugged in";
+        return battery.timeToEmpty > 0 ? "About " + duration(battery.timeToEmpty) + " left" : "On battery";
+    }
+    readonly property string batteryGlyph: charging ? "battery-charging" : plugged ? "plug-zap"
+        : batteryPct < 25 ? "battery-low" : batteryPct < 60 ? "battery-medium" : "battery-full"
+
+    // ---- Wi-Fi -----------------------------------------------------------------------
+    readonly property var wifi: {
+        const ds = Networking.devices.values;
+        for (const d of ds) if (d.type === DeviceType.Wifi) return d;
+        return null;
+    }
+    readonly property var wifiNetworks: {
+        if (!wifi) return [];
+        const ns = wifi.networks.values.slice();
+        ns.sort((a, b) => (b.connected - a.connected) || (b.known - a.known) || (b.signalStrength - a.signalStrength));
+        return ns;
+    }
+    readonly property var wifiCurrent: {
+        for (const n of wifiNetworks) if (n.connected) return n;
+        return null;
+    }
+    function wifiGlyph(s) { return s < 0.3 ? "wifi-low" : s < 0.6 ? "wifi-high" : "wifi"; }
+    function secured(n) { return n.security !== undefined && n.security !== WifiSecurityType.Open; }
+    property string pskFor: ""              // network asking for a password, by name
+    Binding { target: qs.wifi; property: "scannerEnabled"; value: qs.open && qs.page === "wifi"; when: qs.wifi !== null }
+
+    // ---- Bluetooth -------------------------------------------------------------------
+    readonly property var adapter: Bluetooth.defaultAdapter
+    readonly property bool btOn: adapter !== null && adapter.enabled
+    readonly property var btDevices: {
+        if (!adapter) return [];
+        // unpaired devices that only announce their address are noise (phones, TVs, beacons nearby)
+        const bare = /^([0-9A-F]{2}[-:]){5}[0-9A-F]{2}$/i;
+        const ds = adapter.devices.values.filter(d => d.paired || (d.name !== "" && !bare.test(d.name)));
+        ds.sort((a, b) => (b.connected - a.connected) || (b.paired - a.paired) || a.name.localeCompare(b.name));
+        return ds;
+    }
+    readonly property var btConnected: btDevices.filter(d => d.connected)
+    Binding { target: qs.adapter; property: "discovering"; value: qs.open && qs.page === "bt"; when: qs.adapter !== null && qs.adapter.enabled }
+    function btGlyph(d) {
+        const i = d.icon || "";
+        if (i.includes("mouse")) return "mouse";
+        if (i.includes("keyboard")) return "keyboard";
+        if (i.includes("head") || i.includes("audio")) return "headphones";
+        if (i.includes("phone")) return "smartphone";
+        if (i.includes("computer")) return "laptop";
+        if (i.includes("gaming")) return "gamepad-2";
+        return "bluetooth";
+    }
+    function btActivate(d) {
+        if (d.connected) d.disconnect();
+        else if (d.paired) d.connect();
+        else { d.trusted = true; d.pair(); }
+    }
+
+    // ---- power mode ------------------------------------------------------------------
+    readonly property var profiles: [
+        { p: PowerProfile.PowerSaver,  name: "Power saver", glyph: "leaf" },
+        { p: PowerProfile.Balanced,    name: "Balanced",    glyph: "gauge" },
+        { p: PowerProfile.Performance, name: "Performance", glyph: "zap" }
+    ]
+    readonly property var profileNow: {
+        for (const x of profiles) if (x.p === PowerProfiles.profile) return x;
+        return profiles[1];
+    }
+    function cycleProfile() {
+        const i = profiles.indexOf(profileNow);
+        let n = (i + 1) % 3;
+        if (profiles[n].p === PowerProfile.Performance && !PowerProfiles.hasPerformanceProfile) n = 0;
+        PowerProfiles.profile = profiles[n].p;
+    }
+
+    // ---- stay awake: a logind idle inhibitor, which hypridle honours -----------------
+    property bool awake: false
+    Process {
+        running: qs.awake
+        command: ["systemd-inhibit", "--what=idle", "--who=Tide", "--why=Stay awake (quick settings)", "sleep", "infinity"]
+    }
+    onAwakeChanged: refreshAwake.restart()
+    Timer { id: refreshAwake; interval: 300; onTriggered: Quickshell.execDetached(["pkill", "-RTMIN+9", "-x", "waybar"]) }
+
+    // ---- airplane mode: every radio soft-blocked (rfkill) -----------------------------
+    property bool airplane: false
+    Process {
+        id: rfkillRead
+        command: ["sh", "-c", "cat /sys/class/rfkill/rfkill*/soft 2>/dev/null"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const v = text.trim().split(/\s+/).filter(x => x !== "");
+                qs.airplane = v.length > 0 && v.every(x => x === "1");
+            }
+        }
+    }
+    Process {
+        running: true
+        command: ["stdbuf", "-oL", "rfkill", "event"]
+        stdout: SplitParser { onRead: rfkillSettle.restart() }
+    }
+    Timer { id: rfkillSettle; interval: 300; onTriggered: rfkillRead.running = true }
+
+    // ---- notifications (swaync) ------------------------------------------------------
+    property int notes: 0
+    property bool dnd: false
+    Process {
+        running: true
+        command: ["swaync-client", "-swb"]
+        stdout: SplitParser {
+            onRead: (line) => {
+                try {
+                    const j = JSON.parse(line);
+                    qs.notes = parseInt(j.text) || 0;
+                    qs.dnd = String(j.alt || "").startsWith("dnd");
+                } catch (e) {}
+            }
+        }
+    }
+
+    // ---- volume and output -----------------------------------------------------------
+    readonly property var sink: Pipewire.defaultAudioSink
+    readonly property var sinks: Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio)
+    PwObjectTracker { objects: [qs.sink].concat(qs.sinks) }
+    readonly property real volume: sink && sink.audio ? sink.audio.volume : 0
+    readonly property bool muted: sink && sink.audio ? sink.audio.muted : false
+    function sinkName(n) { return n.description || n.nickname || n.name; }
+    readonly property string volumeGlyph: muted || volume === 0 ? "volume-x"
+        : volume < 0.34 ? "volume" : volume < 0.67 ? "volume-1" : "volume-2"
+
+    // ---- brightness ------------------------------------------------------------------
+    readonly property string backlight: "amdgpu_bl1"
+    property real brightness: 0
+    Process {
+        id: brightRead
+        command: ["brightnessctl", "-d", qs.backlight, "-m"]
+        stdout: StdioCollector { onStreamFinished: qs.brightness = (parseInt(text.split(",")[3]) || 0) / 100 }
+    }
+    function setBrightness(v) {
+        brightness = Math.max(0.01, v);
+        Quickshell.execDetached(["brightnessctl", "-d", backlight, "-q", "set", Math.round(brightness * 100) + "%"]);
+    }
+
+    // ---- now playing -----------------------------------------------------------------
+    readonly property var player: {
+        // only players with a track: a browser tab that once played something lingers untitled
+        const ps = Mpris.players.values.filter(p => p.trackTitle);
+        for (const p of ps) if (p.isPlaying) return p;
+        return ps.length ? ps[0] : null;
+    }
+    Timer {   // MPRIS doesn't stream the position; ask for it while it can move
+        running: qs.open && qs.player !== null && qs.player.isPlaying
+        interval: 1000; repeat: true
+        onTriggered: qs.player.positionChanged()
+    }
+    function clock(s) {
+        s = Math.max(0, Math.floor(s));
+        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+    }
+
+    // ====================================================================================
+    component Glyph: Text {
+        property string name
+        text: qs.glyph(name)
+        color: Tide.fg
+        font { family: Tide.iconFont; pixelSize: 16 }
+        horizontalAlignment: Text.AlignHCenter
+        verticalAlignment: Text.AlignVCenter
+    }
+    component Label: Text {
+        color: Tide.fg
+        font { family: Tide.font; pixelSize: Tide.size }
+        elide: Text.ElideRight
+    }
+    component RoundButton: Rectangle {
+        id: rb
+        property string icon
+        property bool danger: false
+        signal clicked()
+        width: 32; height: 32; radius: 16
+        color: rbMouse.containsMouse ? (danger ? Qt.rgba(1, 0.48, 0.54, 0.3) : Tide.hilite) : Tide.control
+        Glyph { anchors.centerIn: parent; name: rb.icon; font.pixelSize: 15 }
+        MouseArea { id: rbMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rb.clicked() }
+    }
+    component TextButton: Text {
+        id: tb
+        signal clicked()
+        color: tbMouse.containsMouse ? Tide.fg : Tide.accent
+        font { family: Tide.font; pixelSize: Tide.sizeSmall; weight: Font.Medium }
+        MouseArea { id: tbMouse; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tb.clicked() }
+    }
+    component Tile: Rectangle {
+        id: tile
+        property bool on: false
+        property string icon
+        property string title
+        property string sub
+        property bool more: false
+        signal toggled()
+        signal opened()
+        height: 56; radius: 14
+        color: on ? Qt.rgba(111/255, 211/255, 238/255, tileMouse.containsMouse ? 0.24 : 0.17)
+                  : Qt.rgba(200/255, 235/255, 245/255, tileMouse.containsMouse ? 0.13 : 0.08)
+        Behavior on color { ColorAnimation { duration: Tide.fast } }
+        Rectangle {
+            id: bubble
+            x: 10; anchors.verticalCenter: parent.verticalCenter
+            width: 34; height: 34; radius: 17
+            color: tile.on ? Tide.accent : Qt.rgba(200/255, 235/255, 245/255, 0.12)
+            Behavior on color { ColorAnimation { duration: Tide.fast } }
+            Glyph { anchors.centerIn: parent; name: tile.icon; color: tile.on ? Tide.base : Tide.fg }
+        }
+        Column {
+            anchors { left: bubble.right; leftMargin: 10; right: chev.left; rightMargin: 2; verticalCenter: parent.verticalCenter }
+            Label { width: parent.width; text: tile.title; font.weight: Font.DemiBold }
+            Label { width: parent.width; text: tile.sub; color: Tide.dim; font.pixelSize: 11 }
+        }
+        Glyph { id: chev; visible: tile.more; width: tile.more ? 26 : 6; anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                name: "chevron-right"; color: Tide.faint; font.pixelSize: 14 }
+        MouseArea {
+            id: tileMouse
+            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+            onClicked: (m) => { if (tile.more && m.x > tile.width - 36) tile.opened(); else tile.toggled(); }
+        }
+    }
+    component Slider: Item {
+        id: sl
+        property real value: 0
+        property string icon
+        property bool dim: false
+        property bool more: false
+        signal moved(real v)
+        signal iconClicked()
+        signal opened()
+        height: 28
+        Rectangle {
+            id: track
+            anchors { left: parent.left; right: pct.left; rightMargin: 8 }
+            height: 28; radius: 14
+            color: Tide.control
+            Rectangle {
+                width: Math.max(28, track.width * Math.min(1, sl.value)); height: 28; radius: 14
+                color: sl.dim ? Tide.dim : Qt.rgba(232/255, 246/255, 250/255, 0.92)
+            }
+            Glyph { x: 6; width: 16; height: 28; name: sl.icon; color: Tide.base; font.pixelSize: 15 }
+            MouseArea {
+                anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                property bool dragged: false
+                function at(x) { return Math.max(0, Math.min(1, x / track.width)); }
+                onPressed: (m) => { dragged = false; if (m.x > 28) sl.moved(at(m.x)); }
+                onPositionChanged: (m) => { dragged = true; sl.moved(at(m.x)); }
+                onClicked: (m) => { if (!dragged && m.x <= 28) sl.iconClicked(); }
+                onWheel: (w) => sl.moved(Math.max(0, Math.min(1, sl.value + (w.angleDelta.y > 0 ? 0.05 : -0.05))))
+            }
+        }
+        Label { id: pct; anchors { right: chev.left; verticalCenter: parent.verticalCenter }
+                width: 38; horizontalAlignment: Text.AlignRight; text: Math.round(sl.value * 100) + "%"
+                color: Tide.dim; font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 } }
+        Glyph { id: chev; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                width: 24; name: "chevron-right"; color: sl.more ? Tide.faint : "transparent"; font.pixelSize: 14
+                MouseArea { anchors.fill: parent; anchors.margins: -4; enabled: sl.more; cursorShape: Qt.PointingHandCursor; onClicked: sl.opened() } }
+    }
+    component Row2: Rectangle {     // a row on a list page
+        id: r
+        property string icon
+        property string title
+        property string sub
+        property bool active: false
+        property bool busy: false
+        property string trailing: ""        // a glyph on the right (check, lock)
+        signal clicked()
+        height: 44; radius: Tide.radiusRow
+        color: rMouse.containsMouse ? Tide.hilite : active ? Qt.rgba(111/255, 211/255, 238/255, 0.1) : "transparent"
+        Glyph { id: rIcon; x: 10; width: 24; anchors.verticalCenter: parent.verticalCenter; name: r.icon; color: r.active ? Tide.accent : Tide.fg }
+        Column {
+            anchors { left: rIcon.right; leftMargin: 10; right: rTrail.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+            Label { width: parent.width; text: r.title; font.weight: r.active ? Font.DemiBold : Font.Normal }
+            Label { width: parent.width; visible: text !== ""; text: r.busy ? "Connecting…" : r.sub; color: Tide.dim; font.pixelSize: 11 }
+        }
+        Glyph { id: rTrail; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                width: 20; name: r.trailing || "check"; visible: r.trailing !== ""; color: r.trailing === "check" ? Tide.accent : Tide.faint; font.pixelSize: 14 }
+        MouseArea { id: rMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: r.clicked() }
+    }
+    component Switch: Rectangle {
+        id: sw
+        property bool on
+        signal toggled()
+        width: 40; height: 22; radius: 11
+        color: on ? Tide.accent : Tide.control
+        Behavior on color { ColorAnimation { duration: Tide.fast } }
+        Rectangle { width: 16; height: 16; radius: 8; y: 3; x: sw.on ? 21 : 3; color: sw.on ? Tide.base : Tide.fg
+                    Behavior on x { NumberAnimation { duration: Tide.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve } } }
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: sw.toggled() }
+    }
+    component PageHead: Item {
+        id: ph
+        property string title
+        property bool hasSwitch: false
+        property bool on: false
+        signal toggled()
+        width: parent ? parent.width : 0; height: 34
+        RoundButton { id: backBtn; anchors.verticalCenter: parent.verticalCenter; icon: "chevron-left"; color: "transparent"; onClicked: qs.back() }
+        Label { anchors { left: backBtn.right; leftMargin: 6; verticalCenter: parent.verticalCenter }
+                text: ph.title; font.pixelSize: Tide.sizeTitle; font.weight: Font.DemiBold }
+        Switch { visible: ph.hasSwitch; anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                 on: ph.on; onToggled: ph.toggled() }
+    }
+    component Divider: Rectangle { width: parent ? parent.width : 0; height: 1; color: Tide.line }
+
+    // ====================================================================================
+    PanelWindow {
+        id: win
+        visible: qs.open || box.opacity > 0
+        screen: {
+            const m = Hyprland.focusedMonitor;
+            for (const s of Quickshell.screens) if (m && s.name === m.name) return s;
+            return Quickshell.screens[0];
+        }
+        anchors { top: true; bottom: true; left: true; right: true }
+        exclusionMode: ExclusionMode.Normal               // below the bar, which stays clickable
+        color: "transparent"
+        WlrLayershell.namespace: "tide-quick"
+        WlrLayershell.layer: WlrLayer.Overlay           // above fullscreen windows too
+        WlrLayershell.keyboardFocus: qs.open ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+        MouseArea { anchors.fill: parent; enabled: qs.open; onClicked: qs.close() }
+
+        Rectangle {
+            id: box
+            anchors { right: parent.right; rightMargin: 12; top: parent.top }
+            anchors.topMargin: qs.open ? qs.gap : qs.gap - 10
+            Behavior on anchors.topMargin { NumberAnimation { duration: Tide.normal; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve } }
+            opacity: qs.open ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: qs.open ? Tide.normal : Tide.fast } }
+            width: qs.panelWidth
+            height: content.height + 28
+            Behavior on height { NumberAnimation { duration: Tide.normal; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve } }
+            clip: true
+            radius: Tide.radiusPanel
+            color: Tide.glass
+            border.color: Tide.edge
+            border.width: 1
+            focus: qs.open
+
+            Keys.onEscapePressed: qs.back()
+            MouseArea { anchors.fill: parent }           // clicks on the panel don't close it
+
+            Item {
+                id: content
+                x: 14; y: 14
+                width: box.width - 28
+                height: pages.children[pages.current] ? pages.children[pages.current].height : 0
+
+                Item {
+                    id: pages
+                    width: parent.width
+                    readonly property int current: ["main", "wifi", "bt", "sound", "power"].indexOf(qs.page)
+
+                    // ---------------------------------------------------------- main
+                    Column {
+                        width: parent.width
+                        spacing: 12
+                        visible: qs.page === "main"
+
+                        Item {     // header
+                            width: parent.width; height: 36
+                            Glyph { id: batIcon; x: 4; height: 36; name: qs.batteryGlyph; font.pixelSize: 18
+                                    color: qs.charging || qs.plugged ? Tide.accent : qs.batteryPct < 10 ? Tide.crit : qs.batteryPct < 25 ? Tide.warn : Tide.fg }
+                            Column {
+                                anchors { left: batIcon.right; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                                Label { text: Math.round(qs.batteryPct) + "%"; font.weight: Font.DemiBold; font.pixelSize: Tide.sizeTitle }
+                                Label { text: qs.batteryNote; color: Tide.dim; font.pixelSize: Tide.sizeSmall }
+                            }
+                            Row {
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                spacing: 6
+                                RoundButton { icon: "lock"; onClicked: { qs.close(); Quickshell.execDetached(["loginctl", "lock-session"]); } }
+                                RoundButton { icon: "moon"; onClicked: { qs.close(); Quickshell.execDetached(["systemctl", "suspend"]); } }
+                                RoundButton { icon: "power"; danger: true
+                                              onClicked: { qs.close(); Quickshell.execDetached(["hyprctl", "dispatch", 'hl.dsp.event("power\ttoggle")']); } }
+                            }
+                        }
+
+                        Grid {     // tiles
+                            width: parent.width
+                            columns: 2; columnSpacing: 8; rowSpacing: 8
+                            readonly property real cell: (width - 8) / 2
+                            Tile {
+                                width: parent.cell; icon: Networking.wifiEnabled ? "wifi" : "wifi-off"; title: "Wi-Fi"; more: true
+                                on: Networking.wifiEnabled
+                                sub: !Networking.wifiEnabled ? "Off" : qs.wifiCurrent ? qs.wifiCurrent.name : "Not connected"
+                                onToggled: Networking.wifiEnabled = !Networking.wifiEnabled
+                                onOpened: qs.page = "wifi"
+                            }
+                            Tile {
+                                width: parent.cell; title: "Bluetooth"; more: true
+                                on: qs.btOn
+                                icon: !qs.btOn ? "bluetooth-off" : qs.btConnected.length ? "bluetooth-connected" : "bluetooth"
+                                sub: !qs.adapter ? "Unavailable" : !qs.btOn ? "Off"
+                                     : qs.btConnected.length ? qs.btConnected.map(d => d.name).join(", ") : "On"
+                                onToggled: if (qs.adapter) qs.adapter.enabled = !qs.adapter.enabled
+                                onOpened: qs.page = "bt"
+                            }
+                            Tile {
+                                width: parent.cell; icon: "coffee"; title: "Stay awake"
+                                on: qs.awake; sub: qs.awake ? "Won't lock or sleep" : "Off"
+                                onToggled: qs.awake = !qs.awake
+                            }
+                            Tile {
+                                width: parent.cell; icon: qs.profileNow.glyph; title: "Power mode"; more: true
+                                on: qs.profileNow.p !== PowerProfile.Balanced; sub: qs.profileNow.name
+                                onToggled: qs.cycleProfile()
+                                onOpened: qs.page = "power"
+                            }
+                            Tile {
+                                width: parent.cell; icon: "send"; title: "Airplane mode"
+                                on: qs.airplane; sub: qs.airplane ? "Radios off" : "Off"
+                                onToggled: Quickshell.execDetached(["rfkill", qs.airplane ? "unblock" : "block", "all"])
+                            }
+                            Tile {
+                                width: parent.cell; icon: qs.dnd ? "bell-off" : "bell"; title: "Do not disturb"
+                                on: qs.dnd; sub: qs.dnd ? "Notifications held" : "Off"
+                                onToggled: Quickshell.execDetached(["swaync-client", "-d", "-sw"])
+                            }
+                        }
+
+                        Column {   // sliders
+                            width: parent.width; spacing: 10
+                            Slider {
+                                width: parent.width; icon: qs.volumeGlyph; value: qs.volume; dim: qs.muted; more: true
+                                onMoved: (v) => { if (qs.sink && qs.sink.audio) { qs.sink.audio.volume = v; if (v > 0) qs.sink.audio.muted = false; } }
+                                onIconClicked: if (qs.sink && qs.sink.audio) qs.sink.audio.muted = !qs.sink.audio.muted
+                                onOpened: qs.page = "sound"
+                            }
+                            Slider {
+                                width: parent.width; icon: qs.brightness < 0.4 ? "sun-dim" : "sun"; value: qs.brightness
+                                onMoved: (v) => qs.setBrightness(v)
+                            }
+                        }
+
+                        Divider { visible: qs.player !== null }
+                        Column {   // now playing
+                            visible: qs.player !== null
+                            width: parent.width; spacing: 8
+                            Item {
+                                width: parent.width; height: 64
+                                ClippingRectangle {
+                                    id: art
+                                    width: 64; height: 64; radius: 12
+                                    color: "#0b3446"
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        gradient: Gradient {
+                                            GradientStop { position: 0; color: "#0b3446" }
+                                            GradientStop { position: 1; color: "#147a95" }
+                                        }
+                                    }
+                                    Glyph { anchors.centerIn: parent; name: "music"; font.pixelSize: 22; color: Tide.soft; visible: cover.status !== Image.Ready }
+                                    Image { id: cover; anchors.fill: parent; source: qs.player ? qs.player.trackArtUrl : ""
+                                            fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize { width: 128; height: 128 } }
+                                }
+                                Column {
+                                    anchors { left: art.right; leftMargin: 12; right: parent.right; verticalCenter: parent.verticalCenter }
+                                    spacing: 1
+                                    Label { width: parent.width; text: qs.player ? qs.player.trackTitle : ""
+                                            font.weight: Font.DemiBold; font.pixelSize: Tide.sizeTitle }
+                                    Label { width: parent.width; color: Tide.dim; font.pixelSize: Tide.sizeSmall
+                                            text: qs.player ? [qs.player.trackArtist, qs.player.identity].filter(x => x).join(" · ") : "" }
+                                    Item {
+                                        width: parent.width; height: 18
+                                        visible: qs.player !== null && qs.player.lengthSupported && qs.player.length > 0
+                                        Label { id: posL; anchors.verticalCenter: parent.verticalCenter; color: Tide.faint; font.pixelSize: 10
+                                                text: qs.player ? qs.clock(qs.player.position) : "" }
+                                        Rectangle {
+                                            id: bar
+                                            anchors { left: posL.right; leftMargin: 8; right: lenL.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                            height: 4; radius: 2; color: Tide.line
+                                            Rectangle { height: 4; radius: 2; color: Tide.fg
+                                                        width: qs.player && qs.player.length > 0 ? bar.width * Math.min(1, qs.player.position / qs.player.length) : 0 }
+                                            MouseArea { anchors.fill: parent; anchors.margins: -6; enabled: qs.player !== null && qs.player.canSeek
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: (m) => qs.player.position = qs.player.length * Math.max(0, Math.min(1, m.x / bar.width)) }
+                                        }
+                                        Label { id: lenL; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                                color: Tide.faint; font.pixelSize: 10; text: qs.player ? qs.clock(qs.player.length) : "" }
+                                    }
+                                }
+                            }
+                            Row {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                spacing: 10
+                                RoundButton { icon: "skip-back"; color: "transparent"; opacity: qs.player && qs.player.canGoPrevious ? 1 : 0.35
+                                              onClicked: if (qs.player && qs.player.canGoPrevious) qs.player.previous() }
+                                Rectangle {
+                                    width: 36; height: 36; radius: 18; color: ppMouse.containsMouse ? Tide.accent : Tide.fg
+                                    Glyph { anchors.centerIn: parent; name: qs.player && qs.player.isPlaying ? "pause" : "play"; color: Tide.base }
+                                    MouseArea { id: ppMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: if (qs.player) qs.player.togglePlaying() }
+                                }
+                                RoundButton { icon: "skip-forward"; color: "transparent"; opacity: qs.player && qs.player.canGoNext ? 1 : 0.35
+                                              onClicked: if (qs.player && qs.player.canGoNext) qs.player.next() }
+                            }
+                        }
+
+                        Divider {}
+                        Item {     // notifications
+                            width: parent.width; height: 24
+                            Glyph { id: bellIcon; x: 4; height: 24; name: qs.dnd ? "bell-off" : "bell"; color: Tide.dim; font.pixelSize: 15 }
+                            Label { anchors { left: bellIcon.right; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                                    color: Tide.soft; font.pixelSize: Tide.sizeSmall
+                                    text: qs.notes === 0 ? "No notifications" : qs.notes === 1 ? "1 notification" : qs.notes + " notifications" }
+                            Row {
+                                anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                                spacing: 16
+                                TextButton { visible: qs.notes > 0; text: "Clear"; onClicked: Quickshell.execDetached(["swaync-client", "-C", "-sw"]) }
+                                TextButton { text: "Open"; onClicked: { qs.close(); Quickshell.execDetached(["swaync-client", "-op", "-sw"]); } }
+                            }
+                        }
+                    }
+
+                    // ---------------------------------------------------------- Wi-Fi
+                    Column {
+                        width: parent.width; spacing: 4
+                        visible: qs.page === "wifi"
+                        PageHead { title: "Wi-Fi"; hasSwitch: true; on: Networking.wifiEnabled
+                                   onToggled: Networking.wifiEnabled = !Networking.wifiEnabled }
+                        Label { visible: !Networking.wifiEnabled; x: 10; height: 40; verticalAlignment: Text.AlignVCenter
+                                text: "Wi-Fi is off."; color: Tide.dim }
+                        Label { visible: Networking.wifiEnabled && qs.wifiNetworks.length === 0; x: 10; height: 40
+                                verticalAlignment: Text.AlignVCenter; text: "Looking for networks…"; color: Tide.dim }
+                        Repeater {
+                            model: Networking.wifiEnabled ? qs.wifiNetworks.slice(0, 12) : []
+                            delegate: Column {
+                                id: net
+                                required property var modelData
+                                width: parent.width
+                                Row2 {
+                                    width: parent.width
+                                    icon: qs.wifiGlyph(net.modelData.signalStrength)
+                                    title: net.modelData.name
+                                    active: net.modelData.connected
+                                    busy: net.modelData.stateChanging && !net.modelData.connected
+                                    sub: net.modelData.connected ? "Connected · click to disconnect" : net.modelData.known ? "Saved" : qs.secured(net.modelData) ? "" : "Open"
+                                    trailing: net.modelData.connected ? "check" : qs.secured(net.modelData) && !net.modelData.known ? "lock" : ""
+                                    onClicked: {
+                                        const n = net.modelData;
+                                        if (n.connected) n.disconnect();
+                                        else if (n.known || !qs.secured(n)) n.connect();
+                                        else qs.pskFor = qs.pskFor === n.name ? "" : n.name;
+                                    }
+                                }
+                                Rectangle {     // password, for a secured network not saved yet
+                                    visible: qs.pskFor === net.modelData.name
+                                    width: parent.width - 20; x: 10; height: 34; radius: Tide.radiusControl
+                                    color: Tide.control; border.color: psk.activeFocus ? Tide.accentLine : "transparent"
+                                    TextInput {
+                                        id: psk
+                                        anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
+                                        verticalAlignment: TextInput.AlignVCenter
+                                        echoMode: TextInput.Password; color: Tide.fg; selectionColor: Tide.accentLine
+                                        font { family: Tide.font; pixelSize: Tide.size }
+                                        onVisibleChanged: if (visible) { text = ""; forceActiveFocus(); }
+                                        onAccepted: { net.modelData.connectWithPsk(text); text = ""; qs.pskFor = ""; }
+                                        Keys.onEscapePressed: qs.pskFor = ""
+                                        Text { visible: !psk.text; anchors.verticalCenter: parent.verticalCenter; text: "Password, then Enter"
+                                               color: Tide.faint; font: psk.font }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // ---------------------------------------------------------- Bluetooth
+                    Column {
+                        width: parent.width; spacing: 4
+                        visible: qs.page === "bt"
+                        PageHead { title: "Bluetooth"; hasSwitch: qs.adapter !== null; on: qs.btOn
+                                   onToggled: qs.adapter.enabled = !qs.adapter.enabled }
+                        Label { visible: !qs.btOn; x: 10; height: 40; verticalAlignment: Text.AlignVCenter
+                                text: qs.adapter ? "Bluetooth is off." : "No Bluetooth adapter."; color: Tide.dim }
+                        Repeater {
+                            model: qs.btOn ? qs.btDevices.slice(0, 12) : []
+                            delegate: Row2 {
+                                required property var modelData
+                                width: parent.width
+                                icon: qs.btGlyph(modelData)
+                                title: modelData.name || modelData.address
+                                active: modelData.connected
+                                busy: modelData.state === BluetoothDeviceState.Connecting || modelData.pairing
+                                sub: modelData.connected ? "Connected" + (modelData.batteryAvailable ? " · " + Math.round(modelData.battery * 100) + "%" : "")
+                                     : modelData.paired ? "Paired" : "Not paired · click to pair"
+                                trailing: modelData.connected ? "check" : ""
+                                onClicked: qs.btActivate(modelData)
+                            }
+                        }
+                        Label { visible: qs.btOn && qs.adapter && qs.adapter.discovering; x: 10; height: 30; verticalAlignment: Text.AlignVCenter
+                                text: "Looking for devices…"; color: Tide.faint; font.pixelSize: Tide.sizeSmall }
+                        Divider {}
+                        TextButton { x: 10; height: 30; verticalAlignment: Text.AlignVCenter; text: "Bluetooth settings…"
+                                     onClicked: { qs.close(); Quickshell.execDetached(["overskride"]); } }
+                    }
+
+                    // ---------------------------------------------------------- sound output
+                    Column {
+                        width: parent.width; spacing: 4
+                        visible: qs.page === "sound"
+                        PageHead { title: "Sound output" }
+                        Repeater {
+                            model: qs.sinks
+                            delegate: Row2 {
+                                required property var modelData
+                                width: parent.width
+                                icon: (modelData.name || "").includes("bluez") ? "headphones" : "speaker"
+                                title: qs.sinkName(modelData)
+                                active: qs.sink === modelData
+                                trailing: qs.sink === modelData ? "check" : ""
+                                onClicked: Pipewire.preferredDefaultAudioSink = modelData
+                            }
+                        }
+                    }
+
+                    // ---------------------------------------------------------- power mode
+                    Column {
+                        width: parent.width; spacing: 4
+                        visible: qs.page === "power"
+                        PageHead { title: "Power mode" }
+                        Repeater {
+                            model: qs.profiles
+                            delegate: Row2 {
+                                required property var modelData
+                                width: parent.width
+                                visible: modelData.p !== PowerProfile.Performance || PowerProfiles.hasPerformanceProfile
+                                icon: modelData.glyph
+                                title: modelData.name
+                                sub: modelData.p === PowerProfile.PowerSaver ? "Longer battery, slower"
+                                   : modelData.p === PowerProfile.Performance ? "Fastest, more fan and heat" : "The usual"
+                                active: PowerProfiles.profile === modelData.p
+                                trailing: active ? "check" : ""
+                                onClicked: PowerProfiles.profile = modelData.p
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

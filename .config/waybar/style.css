@@ -34,7 +34,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
 
 /* Icons are Lucide: outlines with one line weight (ttf-lucide-font). Text sharing a module,
    like the battery's percentage when low, falls back to Noto Sans. */
-#custom-apps, #idle_inhibitor, #pulseaudio, #backlight, #network, #bluetooth,
+#custom-apps, #custom-awake, #mpris, #pulseaudio, #backlight, #network, #bluetooth,
 #power-profiles-daemon, #custom-airplane, #battery, #custom-power {
     font-family: "lucide", "Noto Sans", sans-serif;
 }
@@ -72,16 +72,19 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #workspaces button.urgent { background: @warn; }
 
 #custom-clock { font-weight: 500; }
+/* Now playing, beside the clock: the track in quieter text, only while it plays */
+#mpris { color: @fg-dim; font-size: 12.5px; padding: 0 8px; margin-left: 4px; }
+#mpris:hover { background: @hover; color: @fg; }
 
 /* System controls: always shown, each with the hover wash the battery has */
-#idle_inhibitor, #pulseaudio, #backlight, #network, #bluetooth, #power-profiles-daemon {
+#custom-awake, #pulseaudio, #backlight, #network, #bluetooth, #power-profiles-daemon {
     padding: 0 7px;
     font-size: 16px;
 }
-#idle_inhibitor:hover, #pulseaudio:hover, #backlight:hover, #network:hover, #bluetooth:hover,
+#custom-awake:hover, #pulseaudio:hover, #backlight:hover, #network:hover, #bluetooth:hover,
 #power-profiles-daemon:hover { background: @hover; }
-#idle_inhibitor { color: @fg-dim; }
-#idle_inhibitor.activated { color: @accent; }
+#custom-awake { color: @fg-dim; padding: 0; margin-left: -3px; }   /* custom modules draw wider: this keeps the 32px step */
+#custom-awake.on { color: @accent; }
 #bluetooth.off, #bluetooth.disabled { color: @fg-dim; }
 #bluetooth.connected { color: @accent; }
 #network.disconnected { color: @crit; }

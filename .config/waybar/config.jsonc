@@ -11,11 +11,12 @@
         "hyprland/workspaces"
     ],
     "modules-center": [
-        "custom/clock"
+        "custom/clock",
+        "mpris"
     ],
     "modules-right": [
         "group/apps",
-        "idle_inhibitor",
+        "custom/awake",
         "pulseaudio",
         "backlight",
         "network",
@@ -42,15 +43,28 @@
         "on-scroll-up": "pkill -RTMIN+1 -f waybar/scripts/clock.py",
         "on-scroll-down": "pkill -RTMIN+2 -f waybar/scripts/clock.py"
     },
-    "idle_inhibitor": {
-        "format": "{icon}",
-        "format-icons": {
-            "activated": "",
-            "deactivated": ""
-        },
-        "tooltip-format-activated": "Caffeinated: idle lock/suspend paused",
-        "tooltip-format-deactivated": "Idle lock/suspend active"
+    // Clicking any system icon (or the now-playing chip) opens quick settings, the Tide panel
+    // in ~/.config/quickshell/tide/QuickSettings.qml. Scrolling volume still changes it.
+    // Stay awake: lit while the panel's "Stay awake" tile is on (see scripts/awake.sh)
+    // Now playing, beside the clock: only while something plays (Lucide music glyph)
+    "mpris": {
+        "format": "\ue122  {dynamic}",
+        "format-paused": "",
+        "format-stopped": "",
+        "dynamic-order": ["title", "artist"],
+        "dynamic-separator": " · ",
+        "dynamic-len": 48,
+        "tooltip-format": "{player}: {dynamic}",
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
+    "custom/awake": {
+        "exec": "~/.config/waybar/scripts/awake.sh",
+        "return-type": "json",
+        "interval": 60,
+        "signal": 9,
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
+    },
+
     "network": {
         "format-wifi": "{icon}",
         "format-ethernet": "",
@@ -63,7 +77,8 @@
         ],
         "tooltip-format-wifi": "{essid}  {signalStrength}%\n{ipaddr}/{cidr}",
         "tooltip-format-ethernet": "{ifname}\n{ipaddr}/{cidr}",
-        "tooltip-format-disconnected": "Offline"
+        "tooltip-format-disconnected": "Offline",
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
     // Bluetooth: icon shows off / on / connected; hover lists connected devices
     // (with battery where the device reports it); click opens Overskride
@@ -78,7 +93,7 @@
         "tooltip-format-connected": "Bluetooth  ·  {num_connections} connected\n{device_enumerate}",
         "tooltip-format-enumerate-connected": "{device_alias}",
         "tooltip-format-enumerate-connected-battery": "{device_alias}  {device_battery_percentage}%",
-        "on-click": "overskride"
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
     // Airplane mode: a plane only while every radio is off (F10 switches them all, with
     // nothing on screen); notifies as it turns on and off. Click turns them back on.
@@ -96,7 +111,8 @@
             "balanced": "",
             "power-saver": ""
         },
-        "tooltip-format": "Power profile: {profile} (click to cycle)"
+        "tooltip-format": "Power mode: {profile}",
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
     "battery": {
         "states": {
@@ -116,7 +132,8 @@
             "",
             ""
         ],
-        "tooltip-format": "{capacity}%  ·  {timeTo}  ·  {power:.1f} W"
+        "tooltip-format": "{capacity}%  ·  {timeTo}  ·  {power:.1f} W",
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
     // The app tray sits in a hover drawer behind the grid icon and slides out to the left.
     // (The system icons beside it are always shown.)
@@ -151,7 +168,7 @@
             "headphone": "",
             "default": ["", "", ""]
         },
-        "on-click": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle",
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh",
         "scroll-step": 5,
         "tooltip-format": "Volume {volume}%\n{desc}"
     },
@@ -163,7 +180,8 @@
             "",
             ""
         ],
-        "tooltip-format": "Brightness {percent}%"
+        "tooltip-format": "Brightness {percent}%",
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
     "tray": {
         "icon-size": 14,
