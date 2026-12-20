@@ -112,24 +112,26 @@ ShellRoot {
     onQueryChanged: { selected = 0; rebuild(); }
 
     // ---- built-in commands ---------------------------------------------------------
+    // keys: its shortcut, shown on the row as key caps, by the labels on the keys (Ctrl and Alt are
+    // swapped, see README). Keep in step with the binds in ~/.config/hypr/hyprland.lua.
     readonly property var commands: [
-        { name: "Lock screen",      glyph: 0xE10B, keywords: "lock",
+        { name: "Lock screen",      glyph: 0xE10B, keywords: "lock", keys: ["Super", "Esc"],
           cmd: ["loginctl", "lock-session"] },
         { name: "Sleep",            glyph: 0xE11E, keywords: "suspend sleep",
           cmd: ["systemctl", "suspend"] },
-        { name: "Next wallpaper",   glyph: 0xE0F6, keywords: "wallpaper background",
+        { name: "Next wallpaper",   glyph: 0xE0F6, keywords: "wallpaper background", keys: ["Super", "Alt", "→"],
           cmd: [home + "/.config/hypr/scripts/wallpaper.sh", "next"] },
-        { name: "Random wallpaper", glyph: 0xE15E, keywords: "wallpaper background shuffle",
+        { name: "Random wallpaper", glyph: 0xE15E, keywords: "wallpaper background shuffle", keys: ["Super", "W"],
           cmd: [home + "/.config/hypr/scripts/wallpaper.sh", "random"] },
-        { name: "Clipboard history", glyph: 0xE085, keywords: "clipboard paste copied history",
+        { name: "Clipboard history", glyph: 0xE085, keywords: "clipboard paste copied history", keys: ["Super", "⇧", "V"],
           action: "clip" },
-        { name: "Emoji & symbols",  glyph: 0xE164, keywords: "emoji symbols kaomoji smiley special characters",
+        { name: "Emoji & symbols",  glyph: 0xE164, keywords: "emoji symbols kaomoji smiley special characters", keys: ["Super", "."],
           action: "emoji" },
-        { name: "Capture…",         glyph: 0xE064, keywords: "screenshot capture record screen recording timer delay ocr",
+        { name: "Capture…",         glyph: 0xE064, keywords: "screenshot capture record screen recording timer delay ocr", keys: ["Alt", "⇧", "5"],
           cmd: ["qs", "-c", "tide", "ipc", "call", "capture", "toggle"] },
         { name: "Name this workspace…", glyph: 0xE17F, keywords: "workspace name rename label desktop",
           action: "wsname" },
-        { name: "Pick a colour",    glyph: 0xE13B, keywords: "colour color picker eyedropper hex pipette",
+        { name: "Pick a colour",    glyph: 0xE13B, keywords: "colour color picker eyedropper hex pipette", keys: ["Super", "⇧", "X"],
           cmd: [home + "/.config/hypr/scripts/pick-color.sh"] },
         { name: "Clear clipboard history", glyph: 0xE222, keywords: "clipboard clear wipe erase history",
           cmd: ["cliphist", "wipe"] },
@@ -146,7 +148,7 @@ ShellRoot {
           cmd: ["qs", "-c", "tide", "ipc", "call", "quick", "open", "awake"] },
         { name: "Night light",      glyph: 0xE17A, keywords: "night light shift warm color temperature blue light settings", settings: true,
           verb: "Toggle", cmd: ["qs", "-c", "tide", "ipc", "call", "quick", "night"] },
-        { name: "Do not disturb",   glyph: 0xE05A, keywords: "do not disturb dnd focus quiet notifications settings", settings: true,
+        { name: "Do not disturb",   glyph: 0xE05A, keywords: "do not disturb dnd focus quiet notifications settings", settings: true, keys: ["Super", "⇧", "D"],
           verb: "Toggle", cmd: ["qs", "-c", "tide", "ipc", "call", "notifications", "dnd"] },
     ]
 
@@ -572,7 +574,7 @@ ShellRoot {
             if (c.settings && !q) continue;                       // only when searched for
             const key = "cmd:" + c.name;
             const s = q ? scoreFields(q, [c.name, c.keywords]) : 1;
-            if (s > 0) (c.settings ? settings : cmds).push({ type: "cmd", key: key, name: c.name, glyph: c.glyph, cmd: c.cmd, action: c.action,
+            if (s > 0) (c.settings ? settings : cmds).push({ type: "cmd", key: key, name: c.name, glyph: c.glyph, cmd: c.cmd, action: c.action, keys: c.keys || [],
                                      verb: c.verb || (c.settings ? "Open" : "Run"), tag: c.settings ? "Settings" : "Command",
                                      score: s, uses: launchCount(key) });
         }
@@ -890,16 +892,40 @@ ShellRoot {
                                                pixelSize: root.markSize }
                                     }
                                     Text {
-                                        anchors { left: parent.left; leftMargin: Tide.inset + 20 + 12; right: kind.left; rightMargin: 12
+                                        anchors { left: parent.left; leftMargin: Tide.inset + 20 + 12; right: keyCaps.left; rightMargin: 12
                                                   verticalCenter: parent.verticalCenter }
                                         text: row.isHeader ? "" : row.modelData.name
                                         color: row.isSel ? root.fg : root.soft
                                         elide: Text.ElideRight
                                         font { family: root.font; pixelSize: Tide.size; weight: Font.Medium }
                                     }
+                                    // A command's shortcut, as key caps like the footer's
+                                    Row {
+                                        id: keyCaps
+                                        anchors { right: kind.left; rightMargin: keys.length ? 10 : 0; verticalCenter: parent.verticalCenter }
+                                        readonly property var keys: row.modelData.keys || []
+                                        spacing: 3
+                                        Repeater {
+                                            model: keyCaps.keys
+                                            delegate: Rectangle {
+                                                required property string modelData
+                                                width: Math.max(18, capText.implicitWidth + 10); height: 18; radius: 5
+                                                color: root.keyBg
+                                                Text {
+                                                    id: capText
+                                                    anchors.centerIn: parent
+                                                    text: parent.modelData
+                                                    color: root.dim
+                                                    font { family: root.font; pixelSize: 11 }
+                                                }
+                                            }
+                                        }
+                                    }
                                     Text {
                                         id: kind
                                         anchors { right: parent.right; rightMargin: Tide.inset; verticalCenter: parent.verticalCenter }
+                                        width: Math.max(implicitWidth, 56)     // the key caps stay put as "Command" turns to "Run"
+                                        horizontalAlignment: Text.AlignRight
                                         readonly property bool running: row.modelData.type === "app" && row.modelData.windows.length > 0
                                         text: row.modelData.type === "app" ? (row.isSel ? (running ? "Switch to" : "Open") : (running ? "Running" : row.modelData.more ? "Not in your list" : "Application"))
                                             : row.modelData.type === "win" ? (row.isSel ? "Switch to" : row.modelData.app + " · " + row.modelData.ws)
