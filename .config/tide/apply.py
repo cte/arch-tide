@@ -324,8 +324,10 @@ def reload():
         cur = tomllib.load(f)["cursor"]
     run("hyprctl", "setcursor", cur["theme"], str(cur["size"]))   # live, without logging out
     run("pkill", "-USR2", "-x", "ghostty")          # Ghostty: reload config
-    run("pkill", "-x", "waybar")
-    run("hyprctl", "dispatch", 'hl.dsp.exec_cmd("waybar")')
+    # Waybar re-reads its config and style on SIGUSR2. Restarting it instead would orphan
+    # its scripts' watchers. Start it only if it isn't running.
+    if subprocess.run(["pkill", "-USR2", "-x", "waybar"]).returncode != 0:
+        run("hyprctl", "dispatch", 'hl.dsp.exec_cmd("waybar")')
     print("reloaded Hyprland, Ghostty, Waybar")
 
 

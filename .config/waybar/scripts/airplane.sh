@@ -65,6 +65,11 @@ notify() {
 last=$(mode)
 show "$last"
 
+# Waybar runs this script in its own process group: when it stops the script, take the
+# whole group down, or the loop's subshells and rfkill would outlive it. (The loop runs in
+# the background so the trap can fire while we wait.)
+trap 'trap - EXIT TERM; kill 0' EXIT TERM INT HUP
+
 # rfkill prints a line per radio as it changes; the key switches them one at a time, so
 # wait for the burst to settle before looking.
 events | while read -r _; do
@@ -74,4 +79,5 @@ events | while read -r _; do
     last=$now
     show "$now"
     notify "$now"
-done
+done &
+wait
