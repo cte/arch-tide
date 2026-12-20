@@ -137,9 +137,12 @@
         },
         // Icon only (4 fill levels); the number appears at 25% and below,
         // amber then red (see style.css). Hover for the exact figure.
+        // The number is set in Noto Sans by name: the Lucide icon font claims the digits
+        // (with blank glyphs), so they'd vanish and leave only the "%". The rise puts the
+        // number and the icon on the other icons' centre line (measured from a screenshot).
         "format": "{icon}",
-        "format-warning": "{icon} {capacity}%",
-        "format-critical": "{icon} {capacity}%",
+        "format-warning": "{icon}<span font_family='Noto Sans' size='smaller' rise='2.8pt'> {capacity}%</span>",
+        "format-critical": "{icon}<span font_family='Noto Sans' size='smaller' rise='2.8pt'> {capacity}%</span>",
         "format-charging": "",
         "format-plugged": "",
         "format-icons": [
