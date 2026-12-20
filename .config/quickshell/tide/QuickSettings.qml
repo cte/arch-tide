@@ -39,7 +39,7 @@ Scope {
     readonly property int gap: 8
 
     // Lucide glyphs (ttf-lucide-font; lucide.dev/icons)
-    readonly property var ic: ({ "wifi": 0xE1AE, "wifi-off": 0xE1AF, "wifi-low": 0xE5F8, "wifi-high": 0xE5F7,
+    readonly property var ic: ({ "sunset": 0xE17A, "wifi": 0xE1AE, "wifi-off": 0xE1AF, "wifi-low": 0xE5F8, "wifi-high": 0xE5F7,
         "bluetooth": 0xE05C, "bluetooth-off": 0xE1B9, "bluetooth-connected": 0xE1B8, "coffee": 0xE096,
         "gauge": 0xE1BF, "zap": 0xE1B4, "leaf": 0xE2DE, "send": 0xE152, "bell": 0xE059, "bell-off": 0xE05A,
         "volume-x": 0xE1AC, "volume": 0xE1A9, "volume-1": 0xE1AA, "volume-2": 0xE1AB, "sun": 0xE178,
@@ -95,6 +95,7 @@ Scope {
         function close(): void { qs.close(); }
         // Stay awake for some minutes (0 = until turned off; -1 turns it off)
         function awake(minutes: int): void { if (minutes < 0) qs.stopAwake(); else qs.stayAwake(minutes); }
+        function night(): void { qs.setNight(!qs.nightLight); }
     }
 
     Connections {
@@ -150,6 +151,17 @@ Scope {
     function wifiGlyph(s) { return s < 0.3 ? "wifi-low" : s < 0.6 ? "wifi-high" : "wifi"; }
     function secured(n) { return n.security !== undefined && n.security !== WifiSecurityType.Open; }
     property string pskFor: ""              // network asking for a password, by name
+    // The last network that failed to connect, by name, and why. A password problem opens the
+    // password field again (a saved network whose password changed takes the new one there).
+    property string wifiFailName: ""
+    property string wifiFailText: ""
+    function wifiFailed(n, reason) {
+        const pw = secured(n) && (reason === ConnectionFailReason.NoSecrets || reason === ConnectionFailReason.WifiAuthTimeout
+                                  || reason === ConnectionFailReason.WifiClientFailed);
+        wifiFailName = n.name;
+        wifiFailText = pw ? "Couldn't connect · wrong password?" : "Couldn't connect";
+        if (pw) pskFor = n.name;
+    }
     Binding { target: qs.wifi; property: "scannerEnabled"; value: qs.open && qs.page === "wifi"; when: qs.wifi !== null }
 
     // ---- Bluetooth -------------------------------------------------------------------
@@ -211,6 +223,22 @@ Scope {
     property alias awakeFor: persist.awakeFor
     property alias awakeUntil: persist.awakeUntil
     readonly property var awakeChoices: [0, 30, 60, 120, 240]
+
+    // Night light: hyprsunset (started by Hyprland, warm at login if this was on) changed over
+    // its IPC. On is remembered as the file ~/.local/state/tide/nightlight.
+    readonly property int nightTemp: 4000
+    property bool nightLight: false
+    Process {
+        running: true
+        command: ["sh", "-c", 'test -e "$HOME/.local/state/tide/nightlight" && echo on']
+        stdout: StdioCollector { onStreamFinished: qs.nightLight = text.trim() === "on" }
+    }
+    function setNight(on) {
+        nightLight = on;
+        Quickshell.execDetached(["sh", "-c", on
+            ? 'mkdir -p "$HOME/.local/state/tide" && : > "$HOME/.local/state/tide/nightlight"; pidof -q hyprsunset || { setsid -f hyprsunset -i; sleep 0.3; }; hyprctl hyprsunset temperature ' + nightTemp
+            : 'rm -f "$HOME/.local/state/tide/nightlight"; hyprctl hyprsunset identity'])
+    }
     function awakeLabel(m) { return m === 0 ? "Until I turn it off" : m < 60 ? "For " + m + " minutes" : m === 60 ? "For 1 hour" : "For " + m / 60 + " hours"; }
     function timeOf(ms) { return new Date(ms).toLocaleTimeString(Qt.locale(), Locale.ShortFormat); }
     function stayAwake(minutes) {
@@ -492,6 +520,7 @@ Scope {
         property bool active: false
         property bool busy: false
         property string trailing: ""        // a glyph on the right (check, lock)
+        property bool warn: false           // the sub line is a problem (a failed connection)
         signal clicked()
         activeFocusOnTab: visible
         Keys.onPressed: (ev) => { if (qs.isPress(ev)) { r.clicked(); ev.accepted = true; } else qs.navKey(r, ev, false); }
@@ -507,7 +536,7 @@ Scope {
         Column {
             anchors { left: rIcon.right; leftMargin: 10; right: rTrail.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
             Label { width: parent.width; text: r.title; font.weight: r.active ? Font.DemiBold : Font.Normal }
-            Label { width: parent.width; visible: text !== ""; text: r.busy ? "Connecting…" : r.sub; color: Tide.dim; font.pixelSize: 11 }
+            Label { width: parent.width; visible: text !== ""; text: r.busy ? "Connecting…" : r.sub; color: r.warn && !r.busy ? Tide.warn : Tide.dim; font.pixelSize: 11 }
         }
         Glyph { id: rTrail; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                 width: 20; name: r.trailing || "check"; visible: r.trailing !== ""; color: r.trailing === "check" ? Tide.accent : Tide.faint; font.pixelSize: 14 }
@@ -674,6 +703,11 @@ Scope {
                                 on: qs.notes.quiet
                                 sub: qs.notes.dnd ? "Notifications held" : qs.notes.autoQuiet ? "On while sharing screen" : "Off"
                                 onToggled: qs.notes.toggleQuiet()
+                            }
+                            Tile {     // the odd one out: a row of its own
+                                width: parent.width; icon: "sunset"; title: "Night light"
+                                on: qs.nightLight; sub: qs.nightLight ? "Warmer colors, easier on the eyes at night" : "Off"
+                                onToggled: qs.setNight(!qs.nightLight)
                             }
                         }
 
@@ -850,14 +884,30 @@ Scope {
                                     title: net.modelData.name
                                     active: net.modelData.connected
                                     busy: net.modelData.stateChanging && !net.modelData.connected
-                                    sub: net.modelData.connected ? "Connected · click to disconnect" : net.modelData.known ? "Saved" : qs.secured(net.modelData) ? "" : "Open"
+                                    readonly property bool failed: qs.wifiFailName === net.modelData.name && !net.modelData.connected
+                                    warn: failed
+                                    sub: net.modelData.connected ? "Connected · click to disconnect" : failed ? qs.wifiFailText
+                                         : net.modelData.known ? "Saved" : qs.secured(net.modelData) ? "" : "Open"
                                     trailing: net.modelData.connected ? "check" : qs.secured(net.modelData) && !net.modelData.known ? "lock" : ""
                                     onClicked: {
                                         const n = net.modelData;
                                         if (n.connected) n.disconnect();
-                                        else if (n.known || !qs.secured(n)) n.connect();
+                                        else if (failed && qs.secured(n)) qs.pskFor = qs.pskFor === n.name ? "" : n.name;
+                                        else if (n.known || !qs.secured(n)) { qs.wifiFailName = ""; n.connect(); }
                                         else qs.pskFor = qs.pskFor === n.name ? "" : n.name;
                                     }
+                                    // A saved network: Forget (NetworkManager drops its profile and password)
+                                    TextButton {
+                                        anchors { right: parent.right; rightMargin: net.modelData.connected ? 38 : 12; verticalCenter: parent.verticalCenter }
+                                        visible: net.modelData.known
+                                        text: "Forget"
+                                        onClicked: { if (qs.wifiFailName === net.modelData.name) qs.wifiFailName = ""; net.modelData.forget(); }
+                                    }
+                                }
+                                Connections {
+                                    target: net.modelData
+                                    function onConnectionFailed(reason) { qs.wifiFailed(net.modelData, reason); }
+                                    function onConnectedChanged() { if (net.modelData.connected && qs.wifiFailName === net.modelData.name) qs.wifiFailName = ""; }
                                 }
                                 Rectangle {     // password, for a secured network not saved yet
                                     visible: qs.pskFor === net.modelData.name
@@ -870,13 +920,19 @@ Scope {
                                         echoMode: TextInput.Password; color: Tide.fg; selectionColor: Tide.accentLine
                                         font { family: Tide.font; pixelSize: Tide.size }
                                         onVisibleChanged: if (visible) { text = ""; forceActiveFocus(); }
-                                        onAccepted: { net.modelData.connectWithPsk(text); text = ""; qs.pskFor = ""; }
+                                        onAccepted: { qs.wifiFailName = ""; net.modelData.connectWithPsk(text); text = ""; qs.pskFor = ""; }
                                         Keys.onEscapePressed: qs.pskFor = ""
                                         Text { visible: !psk.text; anchors.verticalCenter: parent.verticalCenter; text: "Password, then Enter"
                                                color: Tide.faint; font: psk.font }
                                     }
                                 }
                             }
+                        }
+                        Item {     // NetworkManager's own editor: VPNs, static IPs, hidden networks
+                            width: parent.width; height: 34
+                            TextButton { anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                         text: "Network settings…"
+                                         onClicked: { qs.close(); Quickshell.execDetached(["nm-connection-editor"]); } }
                         }
                     }
 

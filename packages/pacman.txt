@@ -34,6 +34,7 @@ hyprlock
 hyprpolkitagent
 hyprshot
 hyprshutdown
+hyprsunset
 imagemagick
 inotify-tools
 jq

@@ -130,6 +130,8 @@ ShellRoot {
           cmd: ["qs", "-c", "tide", "ipc", "call", "quick", "open", "power"] },
         { name: "Stay awake",       glyph: 0xE1E0, keywords: "stay awake caffeine keep awake idle inhibit settings", settings: true,
           cmd: ["qs", "-c", "tide", "ipc", "call", "quick", "open", "awake"] },
+        { name: "Night light",      glyph: 0xE17A, keywords: "night light shift warm color temperature blue light settings", settings: true,
+          verb: "Toggle", cmd: ["qs", "-c", "tide", "ipc", "call", "quick", "night"] },
         { name: "Do not disturb",   glyph: 0xE05A, keywords: "do not disturb dnd focus quiet notifications settings", settings: true,
           verb: "Toggle", cmd: ["qs", "-c", "tide", "ipc", "call", "notifications", "dnd"] },
     ]
