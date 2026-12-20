@@ -19,7 +19,7 @@
         "custom/dot#apps",
         "group/controls",
         "custom/dot#power",
-        "custom/power"
+        "group/power"
     ],
     // Every icon here opens quick settings, so they hover as one block (like macOS's
     // Control Center) instead of each looking like its own control. Scrolling over
@@ -199,6 +199,12 @@
     "tray": {
         "icon-size": 14,
         "spacing": 12
+    },
+    // A group of one: Waybar marks a group as hovered itself, so the red wash shows
+    // reliably (a lone module's hover reached only its inner label, if at all).
+    "group/power": {
+        "orientation": "horizontal",
+        "modules": [ "custom/power" ]
     },
     "custom/power": {
         "format": "",

@@ -41,7 +41,8 @@ tooltip label { color: @fg; padding: 10px 14px; }
 
 #custom-power { color: @fg-dim; font-size: 16px; }
 #custom-clock:hover, #image.load:hover { background: @hover; }
-#custom-power:hover { background: alpha(@crit, 0.25); color: @fg; }
+#power:hover { background: alpha(@crit, 0.25); }   /* the group around the icon: see config.jsonc */
+#power:hover #custom-power { color: @fg; }
 
 /* Workspaces: hairline dashes; the active one is longer, teal, softly glowing.
    Each button is an invisible target the full height of the bar, covering the gaps
