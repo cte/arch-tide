@@ -82,7 +82,7 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | …then W / Q | Close the selected window / all of its app's windows |
 | Alt+\` (+Shift) | Next (previous) window of the app you're in |
 | Alt+M | Minimize (listed last in the switcher; pick it to bring it back) |
-| Super+Shift+V | Clipboard history (Enter copies, Alt+⌫ deletes) |
+| Super+Shift+V | Clipboard history: Enter pastes, Shift+Enter copies, Alt+Shift+P pins, Alt+⌫ deletes, Alt+Shift+⌫ twice clears |
 | Super+Ctrl+↑, or 3-finger swipe up | Mission Control (Super+Ctrl+↓, a swipe down or Esc closes) |
 | …then Alt+W or Delete / Shift+1…9 | Close the selected window / send it to that workspace |
 | Super+Q / E | Terminal / files (Yazi) |

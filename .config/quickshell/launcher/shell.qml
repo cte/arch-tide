@@ -19,9 +19,11 @@
 // Keys:        type to filter · Up/Down or Ctrl+P/N · Enter opens · Esc closes
 //
 // Clipboard history: Super+Shift+V (a "launcher\tclipboard" event) opens the palette on
-// cliphist's history (Hyprland runs "wl-paste --watch cliphist store"). Enter copies the
-// item back to the clipboard, Ctrl+Backspace (the key labelled Alt, then Backspace)
-// deletes it. The pane on the right previews the selected text or image.
+// cliphist's history (Hyprland runs "wl-paste --watch cliphist store"). Enter pastes the
+// item into the window you were in (copies it, then sends Ctrl+V); Shift+Enter only copies.
+// With the key labelled Alt: +Backspace deletes it, +Shift+P pins text (pins stay on top and
+// outlive the history, in ~/.local/state/quickshell/by-shell/<id>/clip-pins.json),
+// +Shift+Backspace twice clears the history. The pane on the right previews the item.
 
 import QtQuick
 import Quickshell
@@ -263,6 +265,7 @@ ShellRoot {
         previewText = ""; previewImage = "";
         const c = current;
         if (mode !== "clip" || !c || c.type !== "clip") return;
+        if (c.pinned) { previewText = c.text.slice(0, 6000); return; }
         clipPreview.running = false;
         clipPreview.forId = c.id;
         clipPreview.command = c.image
@@ -278,6 +281,50 @@ ShellRoot {
         p.command = ["sh", "-c", 'printf "%s\n" "$1" | cliphist delete', "sh", item.line];
         p.exited.connect(() => { p.destroy(); clipList.running = true; });
         p.running = true;
+    }
+    FileView {
+        id: pinStore
+        path: Quickshell.statePath("clip-pins.json")
+        printErrors: false
+        onAdapterUpdated: writeAdapter()
+        onLoadFailed: writeAdapter()
+        JsonAdapter {
+            id: pinData
+            property var pins: []          // texts, newest pin first
+        }
+    }
+    function unpin(text) { pinData.pins = pinData.pins.filter(t => t !== text); rebuild(); }
+    function togglePin(item) {
+        if (!item || item.type !== "clip" || item.image) return;
+        if (item.pinned) { unpin(item.text); return; }
+        const p = Qt.createQmlObject('import Quickshell.Io; Process { stdout: StdioCollector {} }', root);
+        p.command = ["cliphist", "decode", item.id];
+        p.exited.connect(() => {
+            const text = p.stdout.text;
+            p.destroy();
+            if (!text) return;
+            pinData.pins = [text].concat(pinData.pins.filter(t => t !== text));
+            root.rebuild();
+        });
+        p.running = true;
+    }
+    // Clearing the history can't be undone, so it takes two presses (within 3 s).
+    property bool clearArmed: false
+    Timer { id: disarm; interval: 3000; onTriggered: root.clearArmed = false }
+    function clearHistory() {
+        if (!clearArmed) { clearArmed = true; disarm.restart(); return; }
+        clearArmed = false;
+        const p = Qt.createQmlObject('import Quickshell.Io; Process {}', root);
+        p.command = ["cliphist", "wipe"];
+        p.exited.connect(() => { p.destroy(); clipList.running = true; });
+        p.running = true;
+    }
+    // Paste: once the panel has closed and the window has its focus back, press Ctrl+V in it
+    // (Ghostty pastes on Ctrl+V too).
+    Timer {
+        id: pasteSoon
+        interval: 220
+        onTriggered: Quickshell.execDetached(["hyprctl", "dispatch", 'hl.dsp.send_shortcut({ mods = "CTRL", key = "V" })'])
     }
 
     // ---- launch counts (for ranking) -------------------------------------------------
@@ -363,7 +410,14 @@ ShellRoot {
         const q = root.query.trim().toLowerCase();
         if (root.mode === "clip") {
             const rows = [], sel = [];
-            const hits = root.clips.filter(c => !q || c.name.toLowerCase().includes(q));
+            const flat = t => t.replace(/\s+/g, " ").trim() || "(blank)";
+            const pins = pinData.pins.map(t => ({ type: "clip", key: "clip", pinned: true, text: t, image: false, id: "",
+                                                  name: flat(t), info: "Pinned" }))
+                                     .filter(c => !q || c.name.toLowerCase().includes(q));
+            const pinned = new Set(pins.map(c => c.name));
+            const hits = root.clips.filter(c => (!q || c.name.toLowerCase().includes(q)) && !(c.image === false && pinned.has(c.name)));
+            if (pins.length) rows.push({ type: "header", label: "Pinned" });
+            for (const c of pins) { sel.push(rows.length); rows.push(c); }
             if (hits.length) rows.push({ type: "header", label: "Clipboard history" });
             for (const c of hits) { sel.push(rows.length); rows.push(c); }
             root.items = rows;
@@ -446,9 +500,11 @@ ShellRoot {
     function activate(item, newWindow) {
         if (!item) return;
         if (item.type === "win") { focusWindow(item.address); close(); return; }
-        if (item.type === "clip") {
-            Quickshell.execDetached(["sh", "-c", 'cliphist decode "$1" | wl-copy', "sh", item.id]);
+        if (item.type === "clip") {              // Enter pastes; Shift+Enter (newWindow) only copies
+            if (item.pinned) Quickshell.execDetached(["wl-copy", "--", item.text]);
+            else Quickshell.execDetached(["sh", "-c", 'cliphist decode "$1" | wl-copy', "sh", item.id]);
             close();
+            if (!newWindow) pasteSoon.restart();
             return;
         }
         if (item.action === "copy") { Quickshell.execDetached(["wl-copy", "--", item.value]); close(); return; }
@@ -584,7 +640,12 @@ ShellRoot {
                     Keys.onPressed: (ev) => {
                         const ctrl = ev.modifiers & Qt.ControlModifier;
                         if (ev.key === Qt.Key_Escape) { root.close(); ev.accepted = true; }
-                        else if (root.mode === "clip" && ctrl && ev.key === Qt.Key_Backspace) { root.deleteClip(root.current); ev.accepted = true; }
+                        else if (root.mode === "clip" && ctrl && (ev.modifiers & Qt.ShiftModifier) && ev.key === Qt.Key_P) { root.togglePin(root.current); ev.accepted = true; }
+                        else if (root.mode === "clip" && ctrl && (ev.modifiers & Qt.ShiftModifier) && ev.key === Qt.Key_Backspace) { root.clearHistory(); ev.accepted = true; }
+                        else if (root.mode === "clip" && ctrl && ev.key === Qt.Key_Backspace) {
+                            if (root.current && root.current.pinned) root.unpin(root.current.text); else root.deleteClip(root.current);
+                            ev.accepted = true;
+                        }
                         else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) { root.activate(root.current, ev.modifiers & Qt.ShiftModifier); ev.accepted = true; }
                         else if (ev.key === Qt.Key_Down || ev.key === Qt.Key_Tab || (ctrl && (ev.key === Qt.Key_N || ev.key === Qt.Key_J))) { root.move(1); ev.accepted = true; }
                         else if (ev.key === Qt.Key_Up || ev.key === Qt.Key_Backtab || (ctrl && (ev.key === Qt.Key_P || ev.key === Qt.Key_K))) { root.move(-1); ev.accepted = true; }
@@ -706,7 +767,7 @@ ShellRoot {
                                         readonly property bool running: row.modelData.type === "app" && row.modelData.windows.length > 0
                                         text: row.modelData.type === "app" ? (row.isSel ? (running ? "Switch to" : "Open") : (running ? "Running" : row.modelData.more ? "Not in your list" : "Application"))
                                             : row.modelData.type === "win" ? (row.isSel ? "Switch to" : row.modelData.app + " · " + row.modelData.ws)
-                                            : row.modelData.type === "clip" ? (row.isSel ? "Copy" : (row.modelData.info || ""))
+                                            : row.modelData.type === "clip" ? (row.isSel ? "Paste" : (row.modelData.info || ""))
                                             : (row.isSel ? (row.modelData.verb || "Run") : (row.modelData.tag || "Command"))
                                         color: root.faint
                                         font { family: root.font; pixelSize: 11 }
@@ -778,13 +839,17 @@ ShellRoot {
                     spacing: 8
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.current ? root.current.name : ""
-                        color: root.dim
+                        text: root.clearArmed ? "Press again to clear the clipboard history (pins stay)"
+                            : root.current ? root.current.name : ""
+                        color: root.clearArmed ? Tide.warn : root.dim
+                        elide: Text.ElideRight
+                        width: Math.min(implicitWidth, footer.width - hints.width - 2 * (Tide.inset + Tide.pad) - 16)
                         font { family: root.font; pixelSize: 12 }
                     }
                 }
 
                 Row {
+                    id: hints
                     anchors { right: parent.right; rightMargin: Tide.inset + Tide.pad; verticalCenter: parent.verticalCenter }
                     spacing: 6
                     Rectangle {
@@ -795,7 +860,7 @@ ShellRoot {
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.current && root.current.type === "cmd" ? (root.current.verb || "Run")
-                            : root.mode === "clip" ? "Copy"
+                            : root.mode === "clip" ? "Paste"
                             : root.currentRunning || (root.current && root.current.type === "win") ? "Switch to" : "Open"
                         color: root.dim; font { family: root.font; pixelSize: 12 }
                     }
@@ -814,6 +879,33 @@ ShellRoot {
                         color: root.dim; font { family: root.font; pixelSize: 12 }
                     }
                     Item { visible: root.currentRunning; width: 12; height: 1 }
+                    // Clipboard: Shift+Enter copies without pasting; Alt+Shift+P pins (text)
+                    Rectangle {
+                        visible: root.mode === "clip"
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 34; height: 18; radius: 5; color: root.keyBg
+                        Text { anchors.centerIn: parent; text: "⇧ ↵"; color: root.dim; font { family: root.font; pixelSize: 11 } }
+                    }
+                    Text {
+                        visible: root.mode === "clip"
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Copy"
+                        color: root.dim; font { family: root.font; pixelSize: 12 }
+                    }
+                    Item { visible: root.mode === "clip"; width: 12; height: 1 }
+                    Rectangle {
+                        visible: root.mode === "clip" && !!root.current && !root.current.image
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 54; height: 18; radius: 5; color: root.keyBg
+                        Text { anchors.centerIn: parent; text: "Alt ⇧ P"; color: root.dim; font { family: root.font; pixelSize: 11 } }
+                    }
+                    Text {
+                        visible: root.mode === "clip" && !!root.current && !root.current.image
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.current && root.current.pinned ? "Unpin" : "Pin"
+                        color: root.dim; font { family: root.font; pixelSize: 12 }
+                    }
+                    Item { visible: root.mode === "clip" && !!root.current && !root.current.image; width: 12; height: 1 }
                     // Delete (clipboard mode): Ctrl+Backspace, pressed with the key labelled Alt
                     Rectangle {
                         visible: root.mode === "clip"
