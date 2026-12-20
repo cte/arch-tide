@@ -19,11 +19,11 @@ Scope {
     property var  hoverOrigin: null    // hover selects only after the pointer really moves
 
     readonly property var actions: [
-        { name: "Lock",      glyph: 0xF033E, cmd: ["loginctl", "lock-session"] },
-        { name: "Sleep",     glyph: 0xF04B2, cmd: ["systemctl", "suspend"] },
-        { name: "Log out",   glyph: 0xF0343, cmd: ["sh", "-c", "command -v hyprshutdown >/dev/null 2>&1 && exec hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"] },
-        { name: "Restart",   glyph: 0xF0709, cmd: ["systemctl", "reboot"] },
-        { name: "Shut down", glyph: 0xF0425, cmd: ["systemctl", "poweroff"] },
+        { name: "Lock",      glyph: 0xE10B, cmd: ["loginctl", "lock-session"] },
+        { name: "Sleep",     glyph: 0xE11E, cmd: ["systemctl", "suspend"] },
+        { name: "Log out",   glyph: 0xE10E, cmd: ["sh", "-c", "command -v hyprshutdown >/dev/null 2>&1 && exec hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"] },
+        { name: "Restart",   glyph: 0xE149, cmd: ["systemctl", "reboot"] },
+        { name: "Shut down", glyph: 0xE140, cmd: ["systemctl", "poweroff"] },
     ]
 
     function toggle() {

@@ -73,10 +73,10 @@ Scope {
     }
 
     function glyph() {
-        if (kind === "mic") return muted ? 0xF036D : 0xF036C;
-        if (kind === "brightness") return level < 0.34 ? 0xF00DE : level < 0.67 ? 0xF00DF : 0xF05A8;
-        if (muted || level === 0) return 0xF075F;
-        return level < 0.34 ? 0xF057F : level < 0.67 ? 0xF0580 : 0xF057E;
+        if (kind === "mic") return muted ? 0xE119 : 0xE118;
+        if (kind === "brightness") return level < 0.34 ? 0xE299 : level < 0.67 ? 0xE2B1 : 0xE178;
+        if (muted || level === 0) return 0xE1AC;
+        return level < 0.34 ? 0xE1A9 : level < 0.67 ? 0xE1AA : 0xE1AB;
     }
 
     PanelWindow {

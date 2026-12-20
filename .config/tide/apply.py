@@ -212,7 +212,7 @@ Singleton {{
     readonly property int inset:     {s['row_inset']}
 
     readonly property string font:      "{ft['ui']}"
-    readonly property string iconFont:  "{ft['ui_icons']}"
+    readonly property string iconFont:  "{ft['icons']}"
     readonly property string mono:      "{ft['mono']}"
     readonly property int size:      {ft['size']}
     readonly property int sizeSmall: {ft['size_small']}

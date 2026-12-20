@@ -53,6 +53,7 @@ row_inset  = 12   # inside a row, before the icon / after trailing text
 [font]
 ui        = "Noto Sans"
 ui_icons  = "NotoSans Nerd Font Propo"   # ui text that also contains Nerd Font icons
+icons     = "lucide"                     # icon glyphs in the Quickshell panels (ttf-lucide-font)
 mono      = "NotoSansM Nerd Font Mono"
 size      = 13    # body text in panels and the bar (px)
 size_small = 12

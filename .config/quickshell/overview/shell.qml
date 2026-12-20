@@ -976,7 +976,7 @@ ShellRoot {
                 spacing: 10
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: String.fromCodePoint(0xF0349)      // magnify
+                    text: String.fromCodePoint(0xE151)      // magnify
                     color: Tide.dim
                     font { family: Tide.iconFont; pixelSize: 16 }
                 }

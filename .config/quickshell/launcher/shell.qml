@@ -99,17 +99,17 @@ ShellRoot {
 
     // ---- built-in commands ---------------------------------------------------------
     readonly property var commands: [
-        { name: "Lock screen",      glyph: 0xF033E, keywords: "lock",
+        { name: "Lock screen",      glyph: 0xE10B, keywords: "lock",
           cmd: ["loginctl", "lock-session"] },
-        { name: "Sleep",            glyph: 0xF04B2, keywords: "suspend sleep",
+        { name: "Sleep",            glyph: 0xE11E, keywords: "suspend sleep",
           cmd: ["systemctl", "suspend"] },
-        { name: "Next wallpaper",   glyph: 0xF0E09, keywords: "wallpaper background",
+        { name: "Next wallpaper",   glyph: 0xE0F6, keywords: "wallpaper background",
           cmd: [home + "/.config/hypr/scripts/wallpaper.sh", "next"] },
-        { name: "Random wallpaper", glyph: 0xF0E09, keywords: "wallpaper background shuffle",
+        { name: "Random wallpaper", glyph: 0xE15E, keywords: "wallpaper background shuffle",
           cmd: [home + "/.config/hypr/scripts/wallpaper.sh", "random"] },
-        { name: "Clipboard history", glyph: 0xF0192, keywords: "clipboard paste copied history",
+        { name: "Clipboard history", glyph: 0xE085, keywords: "clipboard paste copied history",
           action: "clip" },
-        { name: "Clear clipboard history", glyph: 0xF0A7A, keywords: "clipboard clear wipe erase history",
+        { name: "Clear clipboard history", glyph: 0xE222, keywords: "clipboard clear wipe erase history",
           cmd: ["cliphist", "wipe"] },
     ]
 
@@ -518,7 +518,7 @@ ShellRoot {
                                         width: 20
                                         horizontalAlignment: Text.AlignHCenter
                                         text: row.modelData.type === "cmd" ? String.fromCodePoint(row.modelData.glyph)
-                                            : row.modelData.type === "clip" ? String.fromCodePoint(row.modelData.image ? 0xF02E9 : 0xF0192) : ""
+                                            : row.modelData.type === "clip" ? String.fromCodePoint(row.modelData.image ? 0xE0F6 : 0xE085) : ""
                                         color: root.fg
                                         opacity: row.isSel ? 1.0 : 0.85
                                         font { family: root.iconFont; pixelSize: root.markSize }
