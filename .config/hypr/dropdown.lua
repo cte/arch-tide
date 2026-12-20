@@ -28,15 +28,18 @@ function M.setup(mainMod)
         workspace = "special:dropdown",
     })
 
-    -- Slide down from the bar while fading in (and back up while fading out). The distance is
-    -- a share of the screen height; negative makes it come from above, positive from below.
-    -- Speed is in tenths of a second: 4.5 in (a soft ease-out, so the motion stays visible
-    -- instead of finishing in the first few frames), 3 out (eases in and out).
+    -- Slide down a short way from the bar while fading in, and back up while fading out.
+    -- The distance is a share of the screen height (negative: from above). Speed is in tenths
+    -- of a second; in eases out softly, so the motion doesn't finish in the first few frames.
     hl.curve("dropdown", { type = "bezier", points = { {0.33, 1}, {0.68, 1} } })   -- ease-out cubic
-    hl.animation({ leaf = "specialWorkspaceIn",  enabled = true, speed = 4.5,
-                   bezier = "dropdown",       style = "slidefadevert -20%" })
-    hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 3,
-                   bezier = "easeInOutCubic", style = "slidefadevert -20%" })
+    hl.animation({ leaf = "specialWorkspaceIn",  enabled = true, speed = 3.2,
+                   bezier = "dropdown",       style = "slidefadevert -10%" })
+    hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 2.2,
+                   bezier = "easeInOutCubic", style = "slidefadevert -10%" })
+
+    -- No dimming of the rest of the screen while it is open: fading the dim repaints (and
+    -- re-blurs) the whole 2880x1920 screen on every frame of the slide, which can make it stutter.
+    hl.config({ decoration = { dim_special = 0 } })
 
     hl.bind(mainMod .. " + grave", hl.dsp.workspace.toggle_special("dropdown"))
 end
