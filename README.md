@@ -8,7 +8,7 @@ The repo mirrors the home folder. Real paths such as `~/.config/hypr` are symlin
 
 | Path | What it is |
 | --- | --- |
-| `.config/tide/` | **Start here.** `tide.toml` holds the design tokens (colours, glass, fonts, cursor, motion). `apply.py` writes them into `gen/`, one file per app. `marks/` holds the white app marks used for notification icons. `boot/` holds the boot splash. |
+| `.config/tide/` | **Start here.** `tide.toml` holds the design tokens (colours, glass, fonts, cursor, motion) and a few settings: accessibility (reduce motion, larger text, high contrast), the clock (12/24-hour, seconds) and click-to-focus. `apply.py` writes them into `gen/`, one file per app. `marks/` holds the white app marks used for notification icons. `boot/` holds the boot splash. |
 | `.config/hypr/` | Hyprland (Lua config), the app-switcher logic (`appswitch.lua`), hyprlock and hypridle, and the wallpaper keys |
 | `.config/quickshell/` | Quickshell panels: `appswitch` (Cmd+Tab style switcher), `launcher` (command palette with an app allowlist, and clipboard history from `cliphist`), `overview` (Mission Control: the workspace's windows spread out on glass cards, under miniatures of every workspace; drag a window onto one to move it, middle-click to close, type to pick out), `tide` (quick settings, the glance panel from the clock, notifications, the volume/brightness pop-up and the power menu) |
 | `.config/waybar/` | The top bar: a pager that always shows 5 workspaces, the clock with CPU and memory sparklines (drawn by the glance panel), and the system icons |

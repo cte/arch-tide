@@ -307,7 +307,9 @@ hl.config({
         kb_options = "ctrl:swap_lalt_lctl", -- Left Alt <-> Left Ctrl (Mac-style)
         kb_rules   = "",
 
-        follow_mouse = 1,
+        -- Focus follows the pointer (1), or with click_to_focus in tide.toml [cursor], moves
+        -- only on a click (2: the window under the pointer still gets scrolling).
+        follow_mouse = tide.click_to_focus and 2 or 1,
         -- Focus follows the pointer only when it crosses into another window, not on every
         -- nudge, so the pointer can stay put when you switch windows from the keyboard.
         mouse_refocus = false,

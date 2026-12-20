@@ -66,6 +66,9 @@ mono_size = 11    # terminal (pt)
 [cursor]
 theme = "phinger-cursors-light"   # in ~/.local/share/icons; phinger-cursors-dark is installed too
 size  = 24
+# false: focus follows the pointer into a window. true: a window takes focus when you click
+# it, as on macOS and Windows (scrolling still reaches the window under the pointer).
+click_to_focus = false
 
 [motion]
 # One timing for everything that opens and closes: bar drawers, switcher highlight,

@@ -187,6 +187,7 @@ return {{
     cursor_theme    = "{cur['theme']}",
     cursor_size     = {cur['size']},
     reduce_motion   = {"true" if reduce_motion else "false"},
+    click_to_focus  = {"true" if cur.get("click_to_focus") else "false"},
 }}
 """)
 
