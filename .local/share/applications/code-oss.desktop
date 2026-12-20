@@ -1,0 +1,21 @@
+# Local override of /usr/share/applications/code-oss.desktop (Arch's open-source build of
+# Visual Studio Code): named "Visual Studio Code" so the palette finds it by that name.
+# The palette and switcher draw it with marks/code-oss.png. Delete this file to undo.
+[Desktop Entry]
+Name=Visual Studio Code
+Comment=Code Editing. Redefined.
+GenericName=Text Editor
+Exec=code-oss %F
+Icon=com.visualstudio.code.oss
+Type=Application
+StartupNotify=false
+StartupWMClass=code-oss
+Categories=TextEditor;Development;IDE;
+MimeType=application/x-code-oss-workspace;
+Actions=new-empty-window;
+Keywords=vscode;vs code;visual studio;code;editor;
+
+[Desktop Action new-empty-window]
+Name=New Empty Window
+Exec=code-oss --new-window %F
+Icon=com.visualstudio.code.oss

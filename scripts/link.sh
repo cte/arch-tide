@@ -32,6 +32,7 @@ FILES=(
   .config/gtk-4.0/settings.ini
   .config/systemd/user/dropbox.service.d/override.conf
   .local/share/applications/chatgpt.desktop
+  .local/share/applications/code-oss.desktop
   .local/share/applications/yazi-ghostty.desktop
 )
 

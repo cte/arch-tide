@@ -5,6 +5,7 @@
 
 com.onepassword.OnePassword.desktop     # 1Password
 chatgpt.desktop                         # ChatGPT (includes Codex)
+code-oss.desktop                        # Visual Studio Code (own entry in ~/.local/share/applications)
 com.anthropic.Claude.desktop            # Claude
 com.mitchellh.ghostty.desktop           # Ghostty
 google-chrome.desktop                   # Google Chrome

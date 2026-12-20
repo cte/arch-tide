@@ -38,8 +38,51 @@ local function pretty(class)
     return (name:gsub("(%a)(%w*)", function(a, b) return a:upper() .. b end))
 end
 
+-- ---- What "recently used" means -----------------------------------------------------
+-- Hyprland's own focus history also counts windows the pointer merely crosses
+-- (follow_mouse = 1) and apps that grab focus (focus_on_activate), so it can put an app
+-- you never chose ahead of the one you were in. The switcher keeps its own: a window
+-- counts as used once it has kept focus for SETTLE_MS, or at once when picked here.
+-- Windows not seen since the config loaded fall back to Hyprland's history.
+local SETTLE_MS = 600
+local SETTLE_TICK = 100
+local used = {}         -- window address -> use number (higher = more recent)
+local uses = 0
+local pending = nil     -- { address, ticks }: the newly focused window, until it settles
+local settleTimer = nil
+
+local function touch(address)
+    uses = uses + 1
+    used[address] = uses
+end
+
+local function settleTick()
+    local w = hl.get_active_window()
+    if not pending or not w or w.address ~= pending.address then
+        pending = nil
+        if settleTimer then settleTimer:set_enabled(false) end
+        return
+    end
+    pending.ticks = pending.ticks + 1
+    if pending.ticks * SETTLE_TICK >= SETTLE_MS then
+        touch(pending.address)
+        pending = nil
+        settleTimer:set_enabled(false)
+    end
+end
+
+local function focused(w)
+    if not w or not w.address then return end
+    pending = { address = w.address, ticks = 0 }
+    -- Created on first use, not at config load: `Hyprland --verify-config` crashes on hl.timer.
+    settleTimer = settleTimer or hl.timer(settleTick, { timeout = SETTLE_TICK, type = "repeat" })
+    settleTimer:set_enabled(true)
+end
+
 -- One entry per app (window class), represented by its most recently used window.
+-- The window you're on always comes first.
 function M.apps()
+    local active = hl.get_active_window()
     local wins = {}
     for _, w in ipairs(hl.get_windows({ mapped = true })) do
         -- Pinned windows are on every workspace, so there's nothing to switch to; this also
@@ -49,11 +92,18 @@ function M.apps()
             wins[#wins + 1] = w
         end
     end
-    local function rank(w)
-        local id = w.focus_history_id
-        return (id == nil or id < 0) and math.huge or id
+    local function before(a, b)
+        local aa, ba = active and a.address == active.address, active and b.address == active.address
+        if aa ~= ba then return aa end
+        local au, bu = used[a.address], used[b.address]
+        if au and bu then return au > bu end
+        if au or bu then return au ~= nil end
+        local ah, bh = a.focus_history_id, b.focus_history_id
+        ah = (ah == nil or ah < 0) and math.huge or ah
+        bh = (bh == nil or bh < 0) and math.huge or bh
+        return ah < bh
     end
-    table.sort(wins, function(a, b) return rank(a) < rank(b) end)
+    table.sort(wins, before)
 
     local apps, seen = {}, {}
     for _, w in ipairs(wins) do
@@ -62,7 +112,8 @@ function M.apps()
             apps[#apps + 1] = { name = pretty(w.class), window = w }
         end
     end
-    return apps
+    local onApp = active ~= nil and apps[1] ~= nil and apps[1].window.address == active.address
+    return apps, onApp
 end
 
 -- The panel is drawn by Quickshell (~/.config/quickshell/appswitch/shell.qml). It listens on
@@ -120,6 +171,8 @@ local function commit()
     local app = state and state.apps[state.index]
     close()
     if app then
+        touch(app.window.address)              -- chosen on purpose: used, no waiting
+        pending = nil
         pcall(function() hl.dispatch(hl.dsp.focus({ window = app.window })) end)
     end
 end
@@ -156,8 +209,8 @@ end
 
 function M.start(by)
     if state then return step(by) end
-    local mru = M.apps()                        -- most recently used first
-    if #mru < 2 then return end
+    local mru, onApp = M.apps()                 -- the app you're on, then most recently used
+    if #mru < (onApp and 2 or 1) then return end
 
     -- The panel lists apps grouped by workspace (most recent first within one) ...
     local apps = {}
@@ -171,11 +224,14 @@ function M.start(by)
         return a.rank < b.rank
     end)
     -- ... but the first press still lands on the app you used before this one
-    -- (Shift: the least recent), so a quick Cmd+Tab jumps straight back.
-    local target = (by >= 0) and mru[2] or mru[#mru]
+    -- (Shift: the least recent), so a quick Cmd+Tab jumps straight back. With no app
+    -- focused (an empty workspace, the drop-down terminal) it lands on the last one used.
+    local target = (by >= 0) and (onApp and mru[2] or mru[1]) or mru[#mru]
     local index = 1
     for i, app in ipairs(apps) do if app == target then index = i end end
-    local _, current = wsinfo(mru[1].window)
+    local current = ""                          -- the workspace you're on, for the panel
+    local aws = hl.get_active_workspace()
+    if aws and aws.id then current = aws.id < 0 and "·" or tostring(aws.id) end
 
     state = { apps = apps, index = index, ticks = 0, current = current }
     -- Created on first use, not at config load: `Hyprland --verify-config` crashes on hl.timer.
@@ -220,6 +276,9 @@ function M.setup()
     hl.bind("ALT + Tab",         hl.dsp.send_shortcut({ mods = "CTRL",       key = "Tab" }))
     hl.bind("ALT + SHIFT + Tab", hl.dsp.send_shortcut({ mods = "CTRL SHIFT", key = "Tab" }))
 end
+
+-- Track focus for the switcher's own "recently used" order (see above).
+hl.on("window.active", function(w) if not state then focused(w) end end)
 
 M.cancel = close   -- for testing from `hyprctl repl`
 

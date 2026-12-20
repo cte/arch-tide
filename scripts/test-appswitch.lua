@@ -1,0 +1,60 @@
+-- Replays app-switcher scenarios against ~/.config/hypr/appswitch.lua with a fake Hyprland:
+--   lua ~/arch-tide/scripts/test-appswitch.lua
+
+-- Fake just enough of Hyprland's Lua API to drive appswitch.lua
+local wins, active, handlers, timers, held, emitted = {}, nil, {}, {}, false, nil
+local function W(addr, class, ws) return { address = addr, class = class, workspace = { id = ws }, mapped = true } end
+local A, B, C = W("a", "google-chrome", 1), W("b", "com.mitchellh.ghostty", 1), W("c", "com.anthropic.Claude", 2)
+wins = { A, B, C }
+local history = {}            -- Hyprland's focus history (most recent first), like follow_mouse makes it
+local function setFocus(w)    -- what Hyprland does on any focus change
+    for i, x in ipairs(history) do if x == w then table.remove(history, i) break end end
+    table.insert(history, 1, w)
+    for i, x in ipairs(history) do x.focus_history_id = i - 1 end
+    active = w
+    for _, h in ipairs(handlers["window.active"] or {}) do h(w, nil) end
+end
+hl = {
+    get_windows = function() return wins end,
+    get_active_window = function() return active end,
+    get_active_workspace = function() return active and active.workspace or { id = 1 } end,
+    on = function(ev, f) handlers[ev] = handlers[ev] or {}; table.insert(handlers[ev], f) end,
+    timer = function(f, o) local t = { f = f, on = false, every = o.timeout, acc = 0 }; function t:set_enabled(v) self.on = v; if v then self.acc = 0 end end; table.insert(timers, t); return t end,
+    dispatch = function(d) if d and d.focus then setFocus(d.focus) elseif d and d.event then emitted = d.event end end,
+    dsp = { event = function(s) return { event = s } end, focus = function(o) return { focus = o.window } end, submap = function() return {} end },
+    is_key_down = function() return held end,
+    notification = {},
+}
+local function advance(ms)
+    for _ = 1, ms // 25 do
+        for _, t in ipairs(timers) do
+            if t.on then t.acc = t.acc + 25; if t.acc >= t.every then t.acc = 0; t.f() end end
+        end
+    end
+end
+package.path = os.getenv("HOME") .. "/.config/hypr/?.lua;" .. package.path
+local sw = require("appswitch")
+local function highlighted()
+    local f = {}; for x in (emitted .. "\t"):gmatch("([^\t]*)\t") do f[#f + 1] = x end
+    return f[5 + (tonumber(f[3]) - 1) * 4]
+end
+local function altTab()        -- tap: press, then release on the next poll
+    held = true; sw.start(1); local h = highlighted(); held = false; advance(50); return h
+end
+local function check(label, got, want) print((got == want and "ok   " or "FAIL ") .. label .. ": highlighted " .. tostring(got) .. (got == want and "" or ", wanted " .. want)) end
+
+setFocus(B); advance(1000)                   -- in the terminal a while
+setFocus(A); advance(1000)                   -- then the browser
+check("on browser, previous terminal", altTab(), "com.mitchellh.ghostty")
+check("now on", active.class, "com.mitchellh.ghostty")
+advance(1000)
+check("back again", altTab(), "google-chrome")
+-- the pointer crosses Claude's window on the way (focus_follows_mouse), then back to the browser
+setFocus(C); advance(200); setFocus(A); advance(1000)
+check("after the pointer crossed Claude", altTab(), "com.mitchellh.ghostty")
+-- stale history: focus lands, but Hyprland's history still says the old app is most recent
+advance(1000); history = { A, B, C }; for i, x in ipairs(history) do x.focus_history_id = i - 1 end; active = B
+check("history lagging behind focus", altTab(), "google-chrome")
+-- nothing focused (empty workspace): go to the last app used
+advance(1000); active = nil
+check("on an empty workspace", altTab(), "google-chrome")
