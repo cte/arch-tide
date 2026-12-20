@@ -4,7 +4,8 @@
 //
 //   header      battery, then lock / sleep / power menu
 //   tiles       Wi-Fi, Bluetooth, stay awake, power mode, airplane mode, do not disturb;
-//               a tile's chevron opens its list (networks, devices, power modes)
+//               a tile's chevron opens its list (networks, devices, power modes, how long
+//               to stay awake: until turned off, or 30 min to 4 h, which then turns itself off)
 //   sliders     volume (its chevron opens Sound: output device, microphone level, mute
 //               and input device) and brightness
 //   now playing any MPRIS player (Spotify, browsers, ...), when one is around
@@ -33,7 +34,7 @@ Scope {
 
     property bool open: false
     required property var notes             // Notifications.qml
-    property string page: "main"            // main | wifi | bt | sound | power
+    property string page: "main"            // main | wifi | bt | sound | power | awake
     readonly property int panelWidth: 404
     readonly property int gap: 8
 
@@ -47,7 +48,7 @@ Scope {
         "pause": 0xE12E, "music": 0xE122, "battery": 0xE053, "battery-low": 0xE056, "battery-medium": 0xE057,
         "battery-full": 0xE055, "battery-charging": 0xE054, "plug-zap": 0xE45C, "headphones": 0xE0F1,
         "speaker": 0xE166, "settings": 0xE154, "mouse": 0xE28E, "keyboard": 0xE284, "smartphone": 0xE163,
-        "laptop": 0xE1CD, "gamepad-2": 0xE0DF, "mic": 0xE118, "mic-off": 0xE119 })
+        "laptop": 0xE1CD, "gamepad-2": 0xE0DF, "mic": 0xE118, "mic-off": 0xE119, "timer": 0xE1E0 })
     function glyph(name) { return String.fromCodePoint(ic[name] || ic["settings"]); }
 
     function toggle() {
@@ -92,6 +93,8 @@ Scope {
         function toggle(): void { qs.toggle(); }
         function open(page: string): void { if (!qs.open) qs.toggle(); qs.page = page || "main"; }
         function close(): void { qs.close(); }
+        // Stay awake for some minutes (0 = until turned off; -1 turns it off)
+        function awake(minutes: int): void { if (minutes < 0) qs.stopAwake(); else qs.stayAwake(minutes); }
     }
 
     Connections {
@@ -196,11 +199,37 @@ Scope {
     }
 
     // ---- stay awake: a logind idle inhibitor, which hypridle honours -----------------
-    PersistentProperties { id: persist; reloadableId: "quick"; property bool awake: false }   // survives config reloads
+    // For a set time, like PowerToys Awake: awakeFor minutes (0 = until turned off), ending at
+    // awakeUntil (ms since the epoch); then it turns itself off.
+    PersistentProperties {                   // survives config reloads
+        id: persist; reloadableId: "quick"
+        property bool awake: false
+        property int awakeFor: 0
+        property real awakeUntil: 0
+    }
     property alias awake: persist.awake
+    property alias awakeFor: persist.awakeFor
+    property alias awakeUntil: persist.awakeUntil
+    readonly property var awakeChoices: [0, 30, 60, 120, 240]
+    function awakeLabel(m) { return m === 0 ? "Until I turn it off" : m < 60 ? "For " + m + " minutes" : m === 60 ? "For 1 hour" : "For " + m / 60 + " hours"; }
+    function timeOf(ms) { return new Date(ms).toLocaleTimeString(Qt.locale(), Locale.ShortFormat); }
+    function stayAwake(minutes) {
+        awakeFor = minutes;
+        awakeUntil = minutes ? Date.now() + minutes * 60000 : 0;
+        if (awake) { awake = false; Qt.callLater(() => { qs.awake = true; }); }   // new reason for logind
+        else awake = true;
+    }
+    function stopAwake() { awake = false; awakeFor = 0; awakeUntil = 0; }
     Process {
         running: qs.awake
-        command: ["systemd-inhibit", "--what=idle", "--who=Tide", "--why=Stay awake (quick settings)", "sleep", "infinity"]
+        command: ["systemd-inhibit", "--what=idle", "--who=Tide",
+                  "--why=" + (qs.awakeUntil ? "Staying awake until " + qs.timeOf(qs.awakeUntil) : "Staying awake until turned off"),
+                  "sleep", "infinity"]
+    }
+    Timer {     // ends a timed stay-awake (also after a reload or a sleep)
+        interval: 15000; repeat: true; triggeredOnStart: true
+        running: qs.awake && qs.awakeUntil > 0
+        onTriggered: if (Date.now() >= qs.awakeUntil) qs.stopAwake()
     }
     onAwakeChanged: refreshAwake.restart()
     Timer { id: refreshAwake; interval: 300; onTriggered: Quickshell.execDetached(["pkill", "-RTMIN+9", "-x", "waybar"]) }
@@ -574,7 +603,7 @@ Scope {
                 Item {
                     id: pages
                     width: parent.width
-                    readonly property int current: ["main", "wifi", "bt", "sound", "power"].indexOf(qs.page)
+                    readonly property int current: ["main", "wifi", "bt", "sound", "power", "awake"].indexOf(qs.page)
 
                     // ---------------------------------------------------------- main
                     Column {
@@ -624,8 +653,10 @@ Scope {
                             }
                             Tile {
                                 width: parent.cell; icon: "coffee"; title: "Stay awake"
-                                on: qs.awake; sub: qs.awake ? "Won't lock or sleep" : "Off"
-                                onToggled: qs.awake = !qs.awake
+                                on: qs.awake; more: true
+                                sub: !qs.awake ? "Off" : qs.awakeUntil ? "Until " + qs.timeOf(qs.awakeUntil) : "Won't lock or sleep"
+                                onToggled: qs.awake ? qs.stopAwake() : qs.stayAwake(0)
+                                onOpened: qs.openPage("awake", qs.opener)
                             }
                             Tile {
                                 width: parent.cell; icon: qs.profileNow.glyph; title: "Power mode"; more: true
@@ -931,6 +962,30 @@ Scope {
                                 active: PowerProfiles.profile === modelData.p
                                 trailing: active ? "check" : ""
                                 onClicked: PowerProfiles.profile = modelData.p
+                            }
+                        }
+                    }
+
+                    // ---------------------------------------------------------- stay awake
+                    Column {
+                        width: parent.width; spacing: 4
+                        visible: qs.page === "awake"
+                        PageHead { title: "Stay awake"; hasSwitch: true; on: qs.awake
+                                   onToggled: qs.awake ? qs.stopAwake() : qs.stayAwake(0) }
+                        Label { x: 10; width: parent.width - 20; height: 32; verticalAlignment: Text.AlignVCenter
+                                text: "Keeps the screen from dimming, locking or sleeping."; color: Tide.dim; font.pixelSize: Tide.sizeSmall }
+                        Repeater {
+                            model: qs.awakeChoices
+                            delegate: Row2 {
+                                required property int modelData
+                                readonly property bool chosen: qs.awake && qs.awakeFor === modelData
+                                width: parent.width
+                                icon: modelData === 0 ? "coffee" : "timer"
+                                title: qs.awakeLabel(modelData)
+                                sub: chosen && qs.awakeUntil ? "Until " + qs.timeOf(qs.awakeUntil) : ""
+                                active: chosen
+                                trailing: chosen ? "check" : ""
+                                onClicked: qs.stayAwake(modelData)
                             }
                         }
                     }
