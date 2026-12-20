@@ -396,6 +396,8 @@ hl.define_submap("resize", function()
 end)
 hl.bind(mainMod .. " + SPACE", menu)
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.event("launcher\tclipboard"))  -- palette on the clipboard history
+hl.bind(mainMod .. " + period", hl.dsp.event("launcher\temoji"))          -- emoji, symbols and kaomoji
+hl.bind(mainMod .. " + SHIFT + X", hl.dsp.exec_cmd("~/.config/hypr/scripts/pick-color.sh"))  -- colour picker
 hl.bind(mainMod .. " + ALT + up", hl.dsp.event("overview\ttoggle"))      -- Mission Control (ALT = key labelled Ctrl)
 hl.bind(mainMod .. " + ALT + down", hl.dsp.event("overview\tclose"))     -- ...and back out of it
 hl.bind(mainMod .. " + P", hl.dsp.window.pseudo())

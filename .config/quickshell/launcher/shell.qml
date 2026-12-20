@@ -16,6 +16,9 @@
 // More:        ... and apps the allowlist hides, dimmed, at the end.
 // Calculator:  arithmetic ("12*7%", "2^10", "sqrt(2)") shows its result first; Enter copies it.
 // Settings:    "wifi", "bluetooth", "sound", "power", "stay awake" open that quick-settings page.
+// Emoji:       Super+. (a "launcher\temoji" event) searches emoji, symbols (⌘ → ± € …) and
+//              kaomoji; Enter types the pick into the window you were in (wtype, so the
+//              clipboard is left alone), Shift+Enter copies it.
 // Keys:        type to filter · Up/Down or Ctrl+P/N · Enter opens · Esc closes
 //
 // Clipboard history: Super+Shift+V (a "launcher\tclipboard" event) opens the palette on
@@ -96,7 +99,7 @@ ShellRoot {
     property int    selected: 0          // index into root.selectable
     property var    items: []            // rows: {type:"header",label} | {type:"app"|"win"|"cmd", ...}
     property var    selectable: []       // indices of non-header rows in items
-    property string mode: "apps"         // "apps" (apps and commands) or "clip" (clipboard history)
+    property string mode: "apps"         // "apps" (apps and commands), "clip" (clipboard history) or "emoji"
     property var    clips: []            // clipboard history: {id, line, name, image, info}
     property bool   clipsLoaded: false
 
@@ -117,6 +120,10 @@ ShellRoot {
           cmd: [home + "/.config/hypr/scripts/wallpaper.sh", "random"] },
         { name: "Clipboard history", glyph: 0xE085, keywords: "clipboard paste copied history",
           action: "clip" },
+        { name: "Emoji & symbols",  glyph: 0xE164, keywords: "emoji symbols kaomoji smiley special characters",
+          action: "emoji" },
+        { name: "Pick a colour",    glyph: 0xE13B, keywords: "colour color picker eyedropper hex pipette",
+          cmd: [home + "/.config/hypr/scripts/pick-color.sh"] },
         { name: "Clear clipboard history", glyph: 0xE222, keywords: "clipboard clear wipe erase history",
           cmd: ["cliphist", "wipe"] },
         // Settings: quick settings (tide), opened on the page
@@ -152,6 +159,67 @@ ShellRoot {
                 root.hiddenIds = ids;
             }
         }
+    }
+
+    // ---- emoji, symbols and kaomoji -------------------------------------------------------
+    // Emoji from Unicode's emoji-test.txt (package unicode-emoji): fully-qualified ones, without
+    // the skin-tone variants. Read the first time the picker opens.
+    property var emojiList: []
+    Process {
+        id: emojiFile
+        command: ["cat", "/usr/share/unicode/emoji/emoji-test.txt"]
+        stdout: StdioCollector { onStreamFinished: root.parseEmoji(text) }
+    }
+    function parseEmoji(text) {
+        {
+            const out = [];
+            let group = "";
+            for (const line of text.split("\n")) {
+                if (line.startsWith("# group: ")) { group = line.slice(9); continue; }
+                const m = line.match(/; fully-qualified\s+# (\S+) E[\d.]+ (.+)$/);
+                if (!m || m[2].includes("skin tone") || group === "Component") continue;
+                out.push({ ch: m[1], name: m[2], group: group.replace(/ & .*/, "") });
+            }
+            root.emojiList = out;
+            root.rebuild();
+        }
+    }
+    readonly property var symbols: [
+        ["⌘", "command key"], ["⌥", "option key"], ["⇧", "shift key"], ["⌃", "control key"], ["⏎", "return key enter"],
+        ["⌫", "backspace delete key"], ["⎋", "escape key"], ["⇥", "tab key"], ["⌦", "forward delete key"],
+        ["→", "right arrow"], ["←", "left arrow"], ["↑", "up arrow"], ["↓", "down arrow"], ["↔", "left right arrow"],
+        ["⇒", "double right arrow implies"], ["⇐", "double left arrow"], ["⇔", "double left right arrow iff"], ["↩", "return arrow"],
+        ["±", "plus minus"], ["×", "multiplication times"], ["÷", "division divide"], ["≈", "approximately equal"],
+        ["≠", "not equal"], ["≤", "less than or equal"], ["≥", "greater than or equal"], ["∞", "infinity"], ["√", "square root"],
+        ["∑", "sum sigma"], ["∆", "delta increment"], ["π", "pi"], ["µ", "micro mu"], ["°", "degree"], ["‰", "per mille"],
+        ["½", "one half fraction"], ["¼", "one quarter fraction"], ["¾", "three quarters fraction"], ["²", "superscript two squared"], ["³", "superscript three cubed"],
+        ["€", "euro currency"], ["£", "pound sterling currency"], ["¥", "yen yuan currency"], ["¢", "cent currency"], ["₹", "rupee currency"], ["₿", "bitcoin currency"],
+        ["—", "em dash"], ["–", "en dash"], ["…", "ellipsis"], ["•", "bullet"], ["·", "middle dot interpunct"],
+        ["“", "left double quote"], ["”", "right double quote"], ["‘", "left single quote"], ["’", "right single quote apostrophe"],
+        ["«", "left guillemet"], ["»", "right guillemet"], ["′", "prime feet minutes"], ["″", "double prime inches seconds"],
+        ["©", "copyright"], ["®", "registered"], ["™", "trademark"], ["§", "section"], ["¶", "pilcrow paragraph"], ["†", "dagger"], ["‡", "double dagger"],
+        ["✓", "check mark tick"], ["✗", "ballot x cross"], ["★", "black star"], ["☆", "white star"], ["♥", "heart suit"], ["※", "reference mark"],
+        ["¿", "inverted question mark"], ["¡", "inverted exclamation"], ["ß", "sharp s eszett"], ["æ", "ae ligature"], ["ø", "o slash"], ["ñ", "n tilde"],
+    ]
+    readonly property var kaomoji: [
+        ["¯\\_(ツ)_/¯", "shrug"], ["(╯°□°)╯︵ ┻━┻", "table flip angry"], ["┬─┬ノ( º _ ºノ)", "put the table back calm"],
+        ["( ͡° ͜ʖ ͡°)", "lenny face"], ["ಠ_ಠ", "look of disapproval"], ["(づ｡◕‿‿◕｡)づ", "hug"], ["ʕ•ᴥ•ʔ", "bear"],
+        ["(ノ◕ヮ◕)ノ*:･ﾟ✧", "sparkles excited magic"], ["ᕕ( ᐛ )ᕗ", "happy walk"], ["(｡•́︿•̀｡)", "sad pout"],
+        ["(•_•) ( •_•)>⌐■-■ (⌐■_■)", "deal with it sunglasses"], ["¯\\(°_o)/¯", "confused shrug"], ["(ง •̀_•́)ง", "fight me determined"],
+        ["(✿◠‿◠)", "flower happy"], ["(T_T)", "crying"], ["(^_^)", "smile"], ["(¬_¬)", "suspicious side eye"],
+    ]
+    function emojiRows(q) {
+        const rows = [];
+        const add = (ch, name, kind, tag) => {
+            const key = "emoji:" + ch;
+            const s = q ? scoreFields(q, [name, tag]) : 1;
+            if (s > 0) rows.push({ type: "emoji", key: key, ch: ch, kind: kind, name: kind === "kaomoji" ? ch : name,
+                                   verb: "Type", tag: kind === "kaomoji" ? name : tag, score: s, uses: launchCount(key) });
+        };
+        for (const e of root.emojiList) add(e.ch, e.name, "emoji", e.group);
+        for (const [ch, name] of root.symbols) add(ch, name, "symbol", "Symbol");
+        for (const [ch, name] of root.kaomoji) add(ch, name, "kaomoji", "Kaomoji");
+        return rows;
     }
 
     // ---- calculator ----------------------------------------------------------------
@@ -323,6 +391,12 @@ ShellRoot {
     }
     // Paste: once the panel has closed and the window has its focus back, press Ctrl+V in it
     // (Ghostty pastes on Ctrl+V too).
+    Timer {      // type an emoji once the window has its focus back
+        id: typeSoon
+        property string text: ""
+        interval: 220
+        onTriggered: Quickshell.execDetached(["wtype", text])
+    }
     Timer {
         id: pasteSoon
         interval: 220
@@ -427,6 +501,27 @@ ShellRoot {
             if (root.selected >= sel.length) root.selected = Math.max(0, sel.length - 1);
             return;
         }
+        if (root.mode === "emoji") {
+            const all = emojiRows(q), rows = [], sel = [];
+            const add = (label, list) => {
+                if (!list.length) return;
+                rows.push({ type: "header", label: label });
+                for (const it of list) { sel.push(rows.length); rows.push(it); }
+            };
+            if (q) {
+                all.sort((a, b) => (b.score - a.score) || (b.uses - a.uses));
+                add("Results", all.slice(0, 60));
+            } else {         // recently used, then a start on each kind
+                add("Recent", all.filter(r => r.uses > 0).sort((a, b) => b.uses - a.uses).slice(0, 12));
+                add("Smileys", all.filter(r => r.kind === "emoji").slice(0, 30));
+                add("Symbols", all.filter(r => r.kind === "symbol").slice(0, 24));
+                add("Kaomoji", all.filter(r => r.kind === "kaomoji"));
+            }
+            root.items = rows;
+            root.selectable = sel;
+            if (root.selected >= sel.length) root.selected = Math.max(0, sel.length - 1);
+            return;
+        }
         const wins = openWindows();
         const apps = [];
         const more = [];
@@ -510,6 +605,14 @@ ShellRoot {
             return;
         }
         if (item.action === "copy") { Quickshell.execDetached(["wl-copy", "--", item.value]); close(); return; }
+        if (item.type === "emoji") {              // Enter types it where you were; Shift+Enter copies
+            bumpCount(item.key);
+            close();
+            if (newWindow) Quickshell.execDetached(["wl-copy", "--", item.ch]);
+            else { typeSoon.text = item.ch; typeSoon.restart(); }
+            return;
+        }
+        if (item.action === "emoji") { bumpCount(item.key); show("emoji"); return; }
         bumpCount(item.key);
         if (item.action === "clip") { showClipboard(); return; }
         if (item.type === "app") {
@@ -526,6 +629,7 @@ ShellRoot {
     function show(asMode) {
         mode = asMode || "apps";
         if (mode === "clip") { clipsLoaded = false; clips = []; clipList.running = true; }
+        if (mode === "emoji" && !emojiList.length) emojiFile.running = true;
         // Re-apply the allowlist (hides non-listed apps); entries refresh on change.
         Quickshell.execDetached(["python3", "-I", home + "/.config/quickshell/launcher/sync-allowlist.py"]);
         markList.running = true;          // pick up marks added since the last open
@@ -547,6 +651,7 @@ ShellRoot {
     function toggle() { open ? close() : show(); }
     function showClipboard() { show("clip"); }
     function toggleClipboard() { open && mode === "clip" ? close() : showClipboard(); }
+    function toggleEmoji() { open && mode === "emoji" ? close() : show("emoji"); }
 
     // Hover selects a row only after the pointer really moves. When the palette opens
     // under a parked pointer, Wayland reports a position anyway; that first report is
@@ -567,6 +672,8 @@ ShellRoot {
         function close(): void { root.close(); }
         function clipboard(): void { root.toggleClipboard(); }
         function clipboardSearch(text: string): void { root.showClipboard(); input.text = text; }
+        function emoji(): void { root.toggleEmoji(); }
+        function emojiSearch(text: string): void { root.show("emoji"); input.text = text; }
         // Open with text already typed (handy for testing and scripts).
         function search(text: string): void { root.show(); input.text = text; }
         // Launch the top result for some text, e.g. "qs -c launcher ipc call launcher launch slack".
@@ -579,6 +686,7 @@ ShellRoot {
             const f = event.data.trim().split("\t");
             if (f[0] === "launcher" && f[1] === "toggle") root.toggle();
             if (f[0] === "launcher" && f[1] === "clipboard") root.toggleClipboard();
+            if (f[0] === "launcher" && f[1] === "emoji") root.toggleEmoji();
         }
     }
 
@@ -634,7 +742,7 @@ ShellRoot {
 
                     Text {
                         visible: !input.text
-                        text: root.mode === "clip" ? "Search clipboard history…" : "Search for apps and commands…"
+                        text: root.mode === "clip" ? "Search clipboard history…" : root.mode === "emoji" ? "Search emoji and symbols…" : "Search for apps and commands…"
                         color: root.faint
                         font: input.font
                     }
@@ -745,15 +853,17 @@ ShellRoot {
                                     }
                                     // Command: a plain white glyph, like the marks
                                     Text {
-                                        visible: row.modelData.type === "cmd" || row.modelData.type === "clip"
+                                        visible: row.modelData.type === "cmd" || row.modelData.type === "clip" || (row.modelData.type === "emoji" && row.modelData.kind !== "kaomoji")
                                         anchors { left: parent.left; leftMargin: Tide.inset; verticalCenter: parent.verticalCenter }
                                         width: 20
                                         horizontalAlignment: Text.AlignHCenter
                                         text: row.modelData.type === "cmd" ? String.fromCodePoint(row.modelData.glyph)
-                                            : row.modelData.type === "clip" ? String.fromCodePoint(row.modelData.image ? 0xE0F6 : 0xE085) : ""
+                                            : row.modelData.type === "clip" ? String.fromCodePoint(row.modelData.image ? 0xE0F6 : 0xE085)
+                                            : row.modelData.type === "emoji" ? row.modelData.ch : ""
                                         color: root.fg
                                         opacity: row.isSel ? 1.0 : 0.85
-                                        font { family: root.iconFont; pixelSize: root.markSize }
+                                        font { family: row.modelData.type !== "emoji" ? root.iconFont : row.modelData.kind === "emoji" ? "Noto Color Emoji" : root.font
+                                               pixelSize: root.markSize }
                                     }
                                     Text {
                                         anchors { left: parent.left; leftMargin: Tide.inset + 20 + 12; right: kind.left; rightMargin: 12
@@ -861,7 +971,7 @@ ShellRoot {
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.current && root.current.type === "cmd" ? (root.current.verb || "Run")
+                        text: root.current && (root.current.type === "cmd" || root.current.type === "emoji") ? (root.current.verb || "Run")
                             : root.mode === "clip" ? "Paste"
                             : root.currentRunning || (root.current && root.current.type === "win") ? "Switch to" : "Open"
                         color: root.dim; font { family: root.font; pixelSize: 12 }
