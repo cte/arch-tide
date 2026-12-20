@@ -1,5 +1,6 @@
-// Volume / brightness pop-up: a small Tide glass pill at the top right, just under the bar
-// (near its volume and brightness icons), shown for a moment whenever a level changes.
+// Volume / brightness pop-up: a small Tide glass pill at the top centre, just under the bar's
+// clock, shown for a moment whenever a level changes, with the level as a number ("Muted"
+// when muted). Not top right: notifications live there, and the pill would cover the newest.
 //   Volume and mute:  follows PipeWire's default output (any change, from keys or the bar).
 //   Microphone mute:  follows the default input's mute.
 //   Brightness:       Hyprland's brightness keys send an "osd\tbrightness" custom event
@@ -19,7 +20,6 @@ Scope {
     readonly property int pillWidth: 232
     readonly property int pillHeight: 44
     readonly property int topGap: 8           // below the bar, like notifications
-    readonly property int rightGap: 12        // in line with the windows' right edge (gaps_out)
 
     property string kind: "volume"            // volume | brightness | mic
     property real   level: 0                  // 0..1
@@ -89,8 +89,8 @@ Scope {
             for (const s of Quickshell.screens) if (m && s.name === m.name) return s;
             return Quickshell.screens[0];
         }
-        anchors { top: true; right: true }
-        margins { top: osd.topGap; right: osd.rightGap }
+        anchors { top: true }                              // centred under the clock
+        margins { top: osd.topGap }
         implicitWidth: osd.pillWidth
         implicitHeight: osd.pillHeight
         exclusionMode: ExclusionMode.Normal                // below the bar, not over it
@@ -121,7 +121,7 @@ Scope {
             Rectangle {
                 id: track
                 visible: osd.kind !== "mic"
-                anchors { left: icon.right; leftMargin: 14; right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+                anchors { left: icon.right; leftMargin: 14; right: value.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
                 height: 6
                 radius: 3
                 color: Tide.line
@@ -133,6 +133,16 @@ Scope {
                     color: osd.muted ? Tide.dim : Tide.fg
                     Behavior on width { NumberAnimation { duration: Tide.fast; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve } }
                 }
+            }
+            Text {
+                id: value
+                visible: osd.kind !== "mic"
+                anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+                width: osd.muted ? implicitWidth : 30                  // room for "100"
+                horizontalAlignment: Text.AlignRight
+                text: osd.muted ? "Muted" : Math.round(osd.level * 100)
+                color: osd.muted ? Tide.soft : Tide.fg
+                font { family: Tide.font; pixelSize: Tide.size; weight: Font.Medium; features: { "tnum": 1 } }
             }
             Text {
                 visible: osd.kind === "mic"
