@@ -12,7 +12,7 @@ The repo mirrors the home folder. Real paths such as `~/.config/hypr` are symlin
 | `.config/hypr/` | Hyprland (Lua config), the app-switcher logic (`appswitch.lua`), hyprlock and hypridle, and the wallpaper keys |
 | `.config/quickshell/` | Quickshell panels: `appswitch` (Cmd+Tab style switcher), `launcher` (command palette with an app allowlist, and clipboard history from `cliphist`), `overview` (Mission Control: the workspace's windows spread out on glass cards, under miniatures of every workspace; drag a window onto one to move it, middle-click to close, type to pick out), `tide` (volume/brightness pop-up and power menu) |
 | `.config/waybar/` | The top bar, a pager that always shows 5 workspaces, and the clock script |
-| `.config/swaync/` | The notification centre |
+| `.config/swaync/` | swaync's settings, retired: notifications are Quickshell's (`quickshell/tide/Notifications.qml`) and `swaync.service` is masked |
 | `.config/ghostty/` | The terminal |
 | `.config/yazi/` | The file manager; `make_theme.py` builds `theme.toml` |
 | `.config/nvim/`, `starship/`, `bat/` | Editor, prompt and pager |

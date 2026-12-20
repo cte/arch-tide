@@ -1,0 +1,189 @@
+// One notification, drawn the same way as a pop-up (Notifications.qml) and in the
+// quick-settings list (QuickSettings.qml).
+//   icon      the app's white Tide mark on a dark tile (marks/, via apply.py's gen/notify-icons);
+//             a sender picture (chat avatars) gets the mark as a small badge instead;
+//             apps without a mark show their own icon
+//   text      app, time, title and up to 2 (list) or 4 (pop-up) lines of body
+//   actions   the app's buttons, if it sent any besides the default one
+// Click: the app's default action, or focus its window; then it is dismissed.
+// Hover: ✕ in place of the time dismisses it. "N more" (list only) expands the app's group.
+
+import QtQuick
+import Quickshell
+import Quickshell.Widgets
+import Quickshell.Services.Notifications
+
+Rectangle {
+    id: card
+
+    required property var n               // the Notification
+    required property var store           // Notifications.qml
+    property bool popup: false
+    property int more: 0                  // further notifications from this app (list only)
+    signal moreClicked()
+    readonly property bool hovered: hover.hovered
+
+    implicitHeight: body.implicitHeight + 20
+    radius: 14
+    color: popup ? Tide.glass : Qt.rgba(200/255, 235/255, 245/255, hovered ? 0.11 : 0.07)
+    border.color: popup ? Tide.edge : "transparent"
+    border.width: popup ? 1 : 0
+    Behavior on color { ColorAnimation { duration: Tide.fast } }
+
+    readonly property string mark: card.n ? card.store.markFor(card.n) : ""
+    // a sender picture (image hint) is drawn round; an icon file passed as the app icon
+    // (notify-send -i /path.png) arrives as the image too, and goes in the tile instead
+    readonly property bool iconAsImage: card.n !== null && card.n.image !== "" && card.n.image === card.n.appIcon
+    readonly property string avatar: card.n && card.n.image && !iconAsImage ? card.n.image : ""
+    readonly property string appIcon: {
+        if (!card.n || mark !== "" || avatar !== "") return "";
+        const name = card.n.appIcon || card.n.desktopEntry || "";
+        if (name.startsWith("/")) return "file://" + name;
+        if (name.startsWith("file:") || name.startsWith("image:")) return name;
+        return name ? Quickshell.iconPath(name, true) : "";
+    }
+    readonly property var buttons: card.n ? card.n.actions.filter(a => a.identifier !== "default" && a.text !== "") : []
+
+    HoverHandler { id: hover }
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: card.store.activate(card.n)
+    }
+
+    Column {
+        id: body
+        x: 10; y: 10
+        width: card.width - 20
+        spacing: 8
+
+        Row {
+            width: parent.width
+            spacing: 10
+
+            Item {      // icon
+                width: 34; height: 34
+                Rectangle {
+                    anchors.fill: parent; radius: 10
+                    visible: card.avatar === ""
+                    color: Qt.rgba(11/255, 38/255, 48/255, 0.9)
+                    border.color: Tide.line; border.width: 1
+                    Image {
+                        anchors.fill: parent; anchors.margins: 1
+                        visible: card.mark !== ""
+                        source: card.mark; fillMode: Image.PreserveAspectFit
+                        smooth: true; asynchronous: true
+                        sourceSize { width: 68; height: 68 }
+                    }
+                    IconImage {
+                        anchors.centerIn: parent; implicitSize: 22
+                        visible: card.mark === "" && card.appIcon !== ""
+                        source: card.appIcon
+                    }
+                    Text {
+                        anchors.centerIn: parent
+                        visible: card.mark === "" && card.appIcon === ""
+                        text: String.fromCodePoint(0xE059)      // Lucide bell
+                        color: Tide.fg; font { family: Tide.iconFont; pixelSize: 16 }
+                    }
+                }
+                ClippingRectangle {
+                    anchors.fill: parent; radius: 17
+                    visible: card.avatar !== ""
+                    color: "transparent"
+                    Image { anchors.fill: parent; source: card.avatar; fillMode: Image.PreserveAspectCrop; asynchronous: true
+                            sourceSize { width: 68; height: 68 } }
+                }
+                Rectangle {     // the app's mark as a badge on a sender picture
+                    visible: card.avatar !== "" && card.mark !== ""
+                    width: 18; height: 18; radius: 9
+                    x: 20; y: 20
+                    color: "#0b2630"; border.color: Tide.line; border.width: 1
+                    Image { anchors.fill: parent; anchors.margins: 1; source: card.mark
+                            fillMode: Image.PreserveAspectFit; sourceSize { width: 36; height: 36 } }
+                }
+            }
+
+            Column {
+                width: parent.width - 44
+                spacing: 1
+                Item {
+                    width: parent.width; height: 16
+                    Text {
+                        anchors { left: parent.left; right: when.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        text: card.n ? card.store.appLabel(card.n) : ""
+                        color: Tide.dim; elide: Text.ElideRight
+                        font { family: Tide.font; pixelSize: 11; weight: Font.DemiBold }
+                    }
+                    Text {
+                        id: when
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        visible: !card.hovered
+                        text: card.n ? card.store.ago(card.n) : ""
+                        color: Tide.faint
+                        font { family: Tide.font; pixelSize: 11 }
+                    }
+                    Rectangle {     // dismiss
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        visible: card.hovered
+                        width: 20; height: 20; radius: 10
+                        color: xMouse.containsMouse ? Tide.hilite : Tide.control
+                        Text { anchors.centerIn: parent; text: String.fromCodePoint(0xE1B2); color: Tide.fg
+                               font { family: Tide.iconFont; pixelSize: 11 } }
+                        MouseArea { id: xMouse; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor; onClicked: card.n.dismiss() }
+                    }
+                }
+                Text {
+                    width: parent.width
+                    visible: text !== ""
+                    text: card.n ? card.n.summary : ""
+                    color: Tide.fg; elide: Text.ElideRight; maximumLineCount: 1
+                    font { family: Tide.font; pixelSize: Tide.size; weight: Font.DemiBold }
+                }
+                Text {
+                    width: parent.width
+                    visible: text !== ""
+                    text: card.n ? card.n.body : ""
+                    textFormat: Text.StyledText
+                    color: Tide.soft; linkColor: Tide.accent
+                    wrapMode: Text.Wrap; elide: Text.ElideRight
+                    maximumLineCount: card.popup ? 4 : 2
+                    font { family: Tide.font; pixelSize: Tide.sizeSmall }
+                    lineHeight: 1.1
+                    onLinkActivated: (link) => Qt.openUrlExternally(link)
+                }
+            }
+        }
+
+        Row {       // the app's own buttons
+            x: 44
+            visible: card.buttons.length > 0
+            spacing: 6
+            Repeater {
+                model: card.buttons
+                delegate: Rectangle {
+                    required property var modelData
+                    height: 26; radius: Tide.radiusControl
+                    width: label.implicitWidth + 20
+                    color: aMouse.containsMouse ? Tide.hilite : Tide.control
+                    Text { id: label; anchors.centerIn: parent; text: modelData.text; color: Tide.fg
+                           font { family: Tide.font; pixelSize: Tide.sizeSmall } }
+                    MouseArea { id: aMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                onClicked: { modelData.invoke(); if (card.n && !card.n.resident) card.n.dismiss(); } }
+                }
+            }
+        }
+
+        Text {      // the rest of this app's group, in the quick-settings list
+            x: 44
+            visible: card.more > 0
+            text: card.more === 1 ? "1 more from " + (card.n ? card.store.appLabel(card.n) : "")
+                                  : card.more + " more from " + (card.n ? card.store.appLabel(card.n) : "")
+            color: moreMouse.containsMouse ? Tide.fg : Tide.dim
+            font { family: Tide.font; pixelSize: 11 }
+            MouseArea { id: moreMouse; anchors.fill: parent; anchors.margins: -4; hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor; onClicked: card.moreClicked() }
+        }
+    }
+}

@@ -8,7 +8,7 @@
 #   swaync    swaync/style.css         @import ".../tide/gen/swaync.css"
 #   hyprlock  hypr/hyprlock.conf       source = .../tide/gen/hyprlock.conf
 #   Ghostty   ghostty/config           config-file = .../tide/gen/ghostty
-#   Quickshell (switcher, palette, OSD, power menu)   Tide.qml -> gen/Tide.qml
+#   Quickshell (switcher, palette, OSD, power menu, quick settings, notifications)   Tide.qml -> gen/Tide.qml
 #   Waybar clock script                gen/tide.json
 #
 # Colours are "#rrggbb"; opacities are 0–1 and combine with a colour where used.

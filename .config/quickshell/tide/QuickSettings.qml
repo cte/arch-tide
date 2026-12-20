@@ -7,7 +7,7 @@
 //               a tile's chevron opens its list (networks, devices, power modes)
 //   sliders     volume (its chevron picks the output) and brightness
 //   now playing any MPRIS player (Spotify, browsers, ...), when one is around
-//   notifications  count from swaync, with Clear and Open (swaync's own panel)
+//   notifications  the list from Notifications.qml, newest first, grouped by app
 //
 // Escape (or a click outside) closes it; on a list page Escape goes back first.
 
@@ -27,6 +27,7 @@ Scope {
     id: qs
 
     property bool open: false
+    required property var notes             // Notifications.qml
     property string page: "main"            // main | wifi | bt | sound | power
     readonly property int panelWidth: 404
     readonly property int gap: 8
@@ -191,22 +192,19 @@ Scope {
     }
     Timer { id: rfkillSettle; interval: 300; onTriggered: rfkillRead.running = true }
 
-    // ---- notifications (swaync) ------------------------------------------------------
-    property int notes: 0
-    property bool dnd: false
-    Process {
-        running: true
-        command: ["swaync-client", "-swb"]
-        stdout: SplitParser {
-            onRead: (line) => {
-                try {
-                    const j = JSON.parse(line);
-                    qs.notes = parseInt(j.text) || 0;
-                    qs.dnd = String(j.alt || "").startsWith("dnd");
-                } catch (e) {}
-            }
+    // ---- notifications: one group per app, newest first --------------------------------
+    readonly property var groups: {
+        const g = [], at = {};
+        for (const n of notes.list) {
+            const k = (n.desktopEntry || n.appName || "?").toLowerCase();
+            if (!(k in at)) { at[k] = g.length; g.push({ key: k, items: [] }); }
+            g[at[k]].items.push(n);
         }
+        return g;
     }
+    property var expanded: ({})             // group key -> showing all of it
+    property bool showAll: false            // more than the 3 newest groups
+    onOpenChanged: if (!open) { expanded = {}; showAll = false; }
 
     // ---- volume and output -----------------------------------------------------------
     readonly property var sink: Pipewire.defaultAudioSink
@@ -508,9 +506,9 @@ Scope {
                                 onToggled: Quickshell.execDetached(["rfkill", qs.airplane ? "unblock" : "block", "all"])
                             }
                             Tile {
-                                width: parent.cell; icon: qs.dnd ? "bell-off" : "bell"; title: "Do not disturb"
-                                on: qs.dnd; sub: qs.dnd ? "Notifications held" : "Off"
-                                onToggled: Quickshell.execDetached(["swaync-client", "-d", "-sw"])
+                                width: parent.cell; icon: qs.notes.dnd ? "bell-off" : "bell"; title: "Do not disturb"
+                                on: qs.notes.dnd; sub: qs.notes.dnd ? "Notifications held" : "Off"
+                                onToggled: qs.notes.dnd = !qs.notes.dnd
                             }
                         }
 
@@ -593,18 +591,55 @@ Scope {
                         }
 
                         Divider {}
-                        Item {     // notifications
-                            width: parent.width; height: 24
-                            Glyph { id: bellIcon; x: 4; height: 24; name: qs.dnd ? "bell-off" : "bell"; color: Tide.dim; font.pixelSize: 15 }
-                            Label { anchors { left: bellIcon.right; leftMargin: 10; verticalCenter: parent.verticalCenter }
-                                    color: Tide.soft; font.pixelSize: Tide.sizeSmall
-                                    text: qs.notes === 0 ? "No notifications" : qs.notes === 1 ? "1 notification" : qs.notes + " notifications" }
-                            Row {
-                                anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
-                                spacing: 16
-                                TextButton { visible: qs.notes > 0; text: "Clear"; onClicked: Quickshell.execDetached(["swaync-client", "-C", "-sw"]) }
-                                TextButton { text: "Open"; onClicked: { qs.close(); Quickshell.execDetached(["swaync-client", "-op", "-sw"]); } }
+                        Item {     // notifications: heading
+                            width: parent.width; height: 18
+                            Label { x: 4; anchors.verticalCenter: parent.verticalCenter
+                                    text: "NOTIFICATIONS"; color: Tide.dim; font.pixelSize: 11; font.weight: Font.DemiBold
+                                    font.letterSpacing: 0.6 }
+                            TextButton { anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                                         visible: qs.notes.list.length > 0; text: "Clear all"; onClicked: qs.notes.clearAll() }
+                        }
+                        Label { visible: qs.notes.list.length === 0; x: 4; text: qs.notes.dnd ? "No notifications · Do not disturb is on" : "No notifications"
+                                color: Tide.faint; font.pixelSize: Tide.sizeSmall }
+                        Flickable {     // notifications: the list, scrolling past ~4 cards
+                            visible: qs.notes.list.length > 0
+                            width: parent.width
+                            height: Math.min(noteList.implicitHeight, 360)
+                            contentHeight: noteList.implicitHeight
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            Column {
+                                id: noteList
+                                width: parent.width
+                                spacing: 6
+                                Repeater {
+                                    model: qs.showAll ? qs.groups : qs.groups.slice(0, 3)
+                                    delegate: Column {
+                                        id: grp
+                                        required property var modelData
+                                        readonly property bool open: !!qs.expanded[modelData.key]
+                                        width: noteList.width
+                                        spacing: 6
+                                        Repeater {
+                                            model: grp.open ? grp.modelData.items : grp.modelData.items.slice(0, 1)
+                                            delegate: NotificationCard {
+                                                required property var modelData
+                                                required property int index
+                                                width: grp.width
+                                                n: modelData
+                                                store: qs.notes
+                                                more: !grp.open && index === 0 ? grp.modelData.items.length - 1 : 0
+                                                onMoreClicked: { const e = Object.assign({}, qs.expanded); e[grp.modelData.key] = true; qs.expanded = e; }
+                                            }
+                                        }
+                                    }
+                                }
                             }
+                        }
+                        TextButton {
+                            visible: !qs.showAll && qs.groups.length > 3; x: 4
+                            text: "Show " + (qs.groups.length - 3) + " more"
+                            onClicked: qs.showAll = true
                         }
                     }
 

@@ -2,7 +2,7 @@
 """Write Tide's design tokens (tide.toml) out in each app's own format, into gen/.
 
     ~/.config/tide/apply.py            regenerate gen/*
-    ~/.config/tide/apply.py --reload   ... and reload Hyprland, Waybar, swaync, Ghostty
+    ~/.config/tide/apply.py --reload   ... and reload Hyprland, Waybar, Ghostty
                                        (Quickshell reloads by itself when its files change)
 
 It also applies the cursor (tide.toml [cursor]) outside gen/: GTK's cursor settings and
@@ -234,7 +234,7 @@ Singleton {{
         f.write(f"# {HEADER}\n[Icon Theme]\nName=Default\nInherits={cur['theme']}\n")
     print("set cursor", cur["theme"], cur["size"])
 
-    # ---- Notification icons: the white marks, seen only by swaync
+    # ---- Notification icons: the white marks, for notifications only (Quickshell's Notifications.qml)
     notify_icons()
 
     # ---- Everything, as JSON (scripts)
@@ -260,8 +260,9 @@ def desktop_icon(app_id):
 def notify_icons():
     """Copy each white mark (marks/<app id>.svg|png) into gen/notify-icons as an icon named
     after the app id and its .desktop Icon=, shrunk to 72% of the icon box so it reads like
-    the B mockup. A systemd drop-in puts this folder first on swaync's icon path only,
-    so no other app changes its icons.
+    the B mockup. Quickshell's notification cards (quickshell/tide/NotificationCard.qml) look
+    them up here by app id. The swaync drop-in below dates from swaync (now masked) and does
+    nothing while it is off.
     The small badge on an avatar is its own image (a dark disc with the mark), in the
     16x16@2 slot that swaync's 18pt badge picks on this 2x screen, so an empty badge
     slot draws nothing."""
@@ -322,11 +323,10 @@ def reload():
     with open(os.path.join(HERE, "tide.toml"), "rb") as f:
         cur = tomllib.load(f)["cursor"]
     run("hyprctl", "setcursor", cur["theme"], str(cur["size"]))   # live, without logging out
-    run("swaync-client", "--reload-css")
     run("pkill", "-USR2", "-x", "ghostty")          # Ghostty: reload config
     run("pkill", "-x", "waybar")
     run("hyprctl", "dispatch", 'hl.dsp.exec_cmd("waybar")')
-    print("reloaded Hyprland, swaync, Ghostty, Waybar")
+    print("reloaded Hyprland, Ghostty, Waybar")
 
 
 if __name__ == "__main__":

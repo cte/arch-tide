@@ -531,8 +531,8 @@ hl.layer_rule({
     order        = 1,
 })
 hl.layer_rule({
-    name         = "blur-tide-popups",               -- volume/brightness pill, power menu, quick settings
-    match        = { namespace = "^tide-(osd|power|quick)$" },
+    name         = "blur-tide-popups",               -- volume pill, power menu, quick settings, notifications
+    match        = { namespace = "^tide-(osd|power|quick|notes)$" },
     blur         = true,
     ignore_alpha = 0.3,
 })
