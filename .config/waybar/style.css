@@ -73,7 +73,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
 
 #custom-clock { font-weight: 500; }
 /* CPU and memory sparklines beside the clock (image#load) */
-#image.load { padding: 0 8px 0 4px; }
+#image.load { padding: 0 6px; }   /* 6px all round inside the hover wash (28px tall, image 16px) */
 
 /* System controls: always shown, each with the hover wash the battery has */
 #custom-awake, #pulseaudio, #backlight, #network, #bluetooth, #power-profiles-daemon {
