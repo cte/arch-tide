@@ -36,7 +36,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
 
 /* Icons are Lucide: outlines with one line weight (ttf-lucide-font). Text sharing a module,
    like the battery's percentage when low, falls back to Noto Sans. */
-#custom-apps, #custom-awake, #pulseaudio, #backlight, #network, #bluetooth,
+#custom-apps, #custom-dnd, #custom-awake, #pulseaudio, #backlight, #network, #bluetooth,
 #power-profiles-daemon, #custom-airplane, #battery, #custom-power {
     font-family: "lucide", "Noto Sans", sans-serif;
 }
@@ -91,12 +91,13 @@ tooltip label { color: @fg; padding: 10px 14px; }
    quick settings. Each keeps 1px either side: the 2px module spacing the bar uses elsewhere. */
 #controls { padding: 0; }
 #controls:hover { background: @hover; }
-#custom-awake, #pulseaudio, #backlight, #network, #bluetooth, #power-profiles-daemon,
+#custom-dnd, #custom-awake, #pulseaudio, #backlight, #network, #bluetooth, #power-profiles-daemon,
 #custom-airplane, #battery {
     padding: 0 7px;
     margin: 0 1px;
     font-size: 16px;
 }
+#custom-dnd { color: @accent; }        /* shown only while Do not disturb is on */
 #custom-awake { color: @fg-dim; }
 #custom-awake.on { color: @accent; }
 #bluetooth.off, #bluetooth.disabled { color: @fg-dim; }

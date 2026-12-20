@@ -77,7 +77,10 @@ Scope {
         target: "notifications"
         function clear(): void { notifs.clearAll(); }
         function dnd(): void { notifs.dnd = !notifs.dnd; }
+        function isDnd(): bool { return notifs.dnd; }        // for the bar's custom/dnd
     }
+    // The bar shows a bell-off while Do not disturb is on (waybar/scripts/dnd.sh asks isDnd).
+    onDndChanged: Quickshell.execDetached(["pkill", "-RTMIN+10", "-x", "waybar"])
 
     function pop(n) {
         const list = [n].concat(popups.filter(p => p !== n));
