@@ -42,6 +42,7 @@
             "pulseaudio",
             "backlight",
             "network",
+            "custom/vpn",
             "bluetooth",
             "power-profiles-daemon",
             "custom/airplane",
@@ -104,6 +105,15 @@
         "return-type": "json",
         "interval": "once",
         "signal": 10,
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
+    },
+
+    // Tailscale: a shield beside the network icon while it's connected (scripts/vpn.sh)
+    "custom/vpn": {
+        "exec": "~/.config/waybar/scripts/vpn.sh",
+        "return-type": "json",
+        "interval": 30,
+        "signal": 13,
         "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
 

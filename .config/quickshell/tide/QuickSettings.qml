@@ -39,7 +39,8 @@ Scope {
     readonly property int gap: 8
 
     // Lucide glyphs (ttf-lucide-font; lucide.dev/icons)
-    readonly property var ic: ({ "sunset": 0xE17A, "audio-lines": 0xE55A, "wifi": 0xE1AE, "wifi-off": 0xE1AF, "wifi-low": 0xE5F8, "wifi-high": 0xE5F7,
+    readonly property var ic: ({ "sunset": 0xE17A, "shield-check": 0xE1FF, "shield-off": 0xE15A, "server": 0xE153,
+                                 "monitor": 0xE11D, "file-up": 0xE32A, "audio-lines": 0xE55A, "wifi": 0xE1AE, "wifi-off": 0xE1AF, "wifi-low": 0xE5F8, "wifi-high": 0xE5F7,
         "bluetooth": 0xE05C, "bluetooth-off": 0xE1B9, "bluetooth-connected": 0xE1B8, "coffee": 0xE096,
         "gauge": 0xE1BF, "zap": 0xE1B4, "leaf": 0xE2DE, "send": 0xE152, "bell": 0xE059, "bell-off": 0xE05A,
         "volume-x": 0xE1AC, "volume": 0xE1A9, "volume-1": 0xE1AA, "volume-2": 0xE1AB, "sun": 0xE178,
@@ -240,6 +241,72 @@ Scope {
             : 'rm -f "$HOME/.local/state/tide/nightlight"; hyprctl hyprsunset identity'])
     }
     function awakeLabel(m) { return m === 0 ? "Until I turn it off" : m < 60 ? "For " + m + " minutes" : m === 60 ? "For 1 hour" : "For " + m / 60 + " hours"; }
+    // Tailscale: read with the CLI (the user is its operator, so up/down need no password).
+    // Polled while the panel is open; the tile and the Tailscale page show it.
+    property bool tsAvailable: false
+    property bool tsUp: false
+    property string tsState: ""           // BackendState: Running, Stopped, NeedsLogin, ...
+    property var tsPeers: []              // [{ name, ip, os, online, lastSeen, exit, target }]
+    property bool tsBusy: false
+    Process {
+        id: tsRead
+        command: ["sh", "-c", "tailscale status --json && echo @@TARGETS && tailscale file cp --targets 2>/dev/null"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const parts = text.split("@@TARGETS");
+                let s;
+                try { s = JSON.parse(parts[0]); } catch (e) { qs.tsAvailable = false; return; }
+                qs.tsAvailable = true;
+                qs.tsState = s.BackendState || "";
+                qs.tsUp = qs.tsState === "Running";
+                const targets = (parts[1] || "").split("\n").map(l => l.split("\t")[0].trim()).filter(x => x);
+                const peers = Object.values(s.Peer || {}).map(p => ({
+                    name: p.HostName || (p.DNSName || "").split(".")[0],
+                    ip: (p.TailscaleIPs || [])[0] || "",
+                    os: (p.OS || "").toLowerCase(),
+                    online: !!p.Online,
+                    lastSeen: p.LastSeen ? Date.parse(p.LastSeen) : 0,
+                    exit: !!p.ExitNode,
+                    target: targets.indexOf((p.TailscaleIPs || [])[0]) >= 0
+                }));
+                peers.sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name));
+                qs.tsPeers = peers;
+            }
+        }
+    }
+    Timer { interval: 5000; running: qs.open; repeat: true; triggeredOnStart: true
+            onTriggered: if (!tsRead.running) tsRead.running = true }
+    Component.onCompleted: tsRead.running = true
+    Process {
+        id: tsToggle
+        onExited: { qs.tsBusy = false; tsRead.running = true;
+                    Quickshell.execDetached(["pkill", "-RTMIN+13", "-x", "waybar"]); }
+    }
+    function setTailscale(on) {
+        if (tsBusy) return;
+        tsBusy = true;
+        tsToggle.command = ["tailscale", on ? "up" : "down"];
+        tsToggle.running = true;
+    }
+    function tsSub() {
+        if (tsBusy) return qs.tsUp ? "Disconnecting…" : "Connecting…";
+        if (tsState === "NeedsLogin") return "Needs sign-in";
+        if (!tsUp) return "Off";
+        const n = tsPeers.filter(p => p.online).length;
+        return n === 1 ? "1 device online" : n + " devices online";
+    }
+    function seenText(p) {
+        if (p.exit) return "Exit node · online";
+        if (p.online) return p.ip + " · online";
+        if (!(p.lastSeen > 0)) return p.ip + " · offline";       // never seen (Tailscale says year 1)
+        const h = (Date.now() - p.lastSeen) / 3600000;
+        return p.ip + " · seen " + (h < 1 ? "just now" : h < 24 ? Math.round(h) + " h ago" : Math.round(h / 24) + " d ago");
+    }
+    function sendTo(p) {
+        qs.close();
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.config/hypr/scripts/taildrop.py", "send", p.ip, p.name]);
+    }
+
     function timeOf(ms) { return new Date(ms).toLocaleTimeString(Qt.locale(), Locale.ShortFormat); }
     function stayAwake(minutes) {
         awakeFor = minutes;
@@ -639,7 +706,7 @@ Scope {
                 Item {
                     id: pages
                     width: parent.width
-                    readonly property int current: ["main", "wifi", "bt", "sound", "power", "awake", "dnd"].indexOf(qs.page)
+                    readonly property int current: ["main", "wifi", "bt", "sound", "power", "awake", "dnd", "vpn"].indexOf(qs.page)
 
                     // ---------------------------------------------------------- main
                     Column {
@@ -713,10 +780,18 @@ Scope {
                                 onToggled: qs.notes.toggleQuiet()
                                 onOpened: qs.openPage("dnd", qs.opener)
                             }
-                            Tile {     // the odd one out: a row of its own
-                                width: parent.width; icon: "sunset"; title: "Night light"
-                                on: qs.nightLight; sub: qs.nightLight ? "Warmer colors, easier on the eyes at night" : "Off"
+                            Tile {     // a row of its own unless Tailscale fills the pair
+                                width: qs.tsAvailable ? parent.cell : parent.width; icon: "sunset"; title: "Night light"
+                                on: qs.nightLight
+                                sub: !qs.nightLight ? "Off" : qs.tsAvailable ? "Warmer colors" : "Warmer colors, easier on the eyes at night"
                                 onToggled: qs.setNight(!qs.nightLight)
+                            }
+                            Tile {
+                                visible: qs.tsAvailable
+                                width: parent.cell; icon: qs.tsUp ? "shield-check" : "shield-off"; title: "Tailscale"
+                                on: qs.tsUp; more: true; sub: qs.tsSub()
+                                onToggled: qs.setTailscale(!qs.tsUp)
+                                onOpened: qs.openPage("vpn", qs.opener)
                             }
                         }
 
@@ -1110,7 +1185,7 @@ Scope {
                                 onClicked: qs.notes.quietFor(modelData.m)
                             }
                         }
-                        Divider { visible: qs.notes.mutedApps.length > 0 }
+                        Divider { visible: qs.notes.mutedApps.length > 0 }   // muted apps
                         Label { visible: qs.notes.mutedApps.length > 0; x: 10; height: 24; verticalAlignment: Text.AlignVCenter
                                 text: "MUTED APPS"; color: Tide.dim; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.6 }
                         Repeater {       // muted from a notification's bell-off button; click to unmute
@@ -1122,6 +1197,32 @@ Scope {
                                 title: modelData.label
                                 sub: "Notifications go quietly to the list · click to unmute"
                                 onClicked: qs.notes.unmuteApp(modelData.key)
+                            }
+                        }
+                    }
+
+                    // ---------------------------------------------------------- Tailscale
+                    Column {
+                        width: parent.width; spacing: 4
+                        visible: qs.page === "vpn"
+                        PageHead { title: "Tailscale"; hasSwitch: true; on: qs.tsUp
+                                   onToggled: qs.setTailscale(!qs.tsUp) }
+                        Label { x: 10; width: parent.width - 20; height: 44; verticalAlignment: Text.AlignVCenter; wrapMode: Text.Wrap
+                                text: qs.tsUp ? "Click one of your devices to send it files. Files sent here land in Downloads."
+                                      : qs.tsState === "NeedsLogin" ? "Sign in with: tailscale login" : "Off: your other devices can't reach this one."
+                                color: Tide.dim; font.pixelSize: Tide.sizeSmall }
+                        Repeater {
+                            model: qs.tsUp ? qs.tsPeers : []
+                            delegate: Row2 {
+                                required property var modelData
+                                width: parent.width
+                                icon: /android|ios/.test(modelData.os) ? "smartphone" : /windows|macos/.test(modelData.os) ? "laptop"
+                                      : modelData.os === "linux" ? "monitor" : "server"
+                                title: modelData.name
+                                sub: qs.seenText(modelData)
+                                active: modelData.online
+                                trailing: modelData.target && modelData.online ? "file-up" : ""
+                                onClicked: if (modelData.target) qs.sendTo(modelData)
                             }
                         }
                     }

@@ -36,8 +36,8 @@ tooltip label { color: @fg; padding: 10px 14px; }
 
 /* Icons are Lucide: outlines with one line weight (ttf-lucide-font). Text sharing a module,
    like the battery's percentage when low, falls back to Noto Sans. */
-#custom-recording, #custom-apps, #custom-privacy, #custom-dnd, #custom-awake, #pulseaudio, #backlight, #network, #bluetooth,
-#power-profiles-daemon, #custom-airplane, #battery, #custom-power {
+#custom-recording, #custom-apps, #custom-privacy, #custom-dnd, #custom-awake, #pulseaudio, #backlight, #network, #custom-vpn,
+#bluetooth, #power-profiles-daemon, #custom-airplane, #battery, #custom-power {
     font-family: "lucide", "Noto Sans", sans-serif;
 }
 
@@ -91,7 +91,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
    quick settings. Each keeps 1px either side: the 2px module spacing the bar uses elsewhere. */
 #controls { padding: 0; }
 #controls:hover { background: @hover; }
-#custom-privacy, #custom-dnd, #custom-awake, #pulseaudio, #backlight, #network, #bluetooth,
+#custom-privacy, #custom-dnd, #custom-awake, #pulseaudio, #backlight, #network, #custom-vpn, #bluetooth,
 #power-profiles-daemon, #custom-airplane, #battery {
     padding: 0 7px;
     margin: 0 1px;
@@ -102,6 +102,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #custom-recording:hover { background: @hover; }        /* shown only while Do not disturb is on */
 #custom-awake { color: @fg-dim; }
 #custom-awake.on { color: @accent; }
+#custom-vpn { color: @accent; font-size: 14px; margin-left: -6px; }   /* a badge on the network icon */
 #bluetooth.off, #bluetooth.disabled { color: @fg-dim; }
 #bluetooth.connected { color: @accent; }
 #network.disconnected { color: @crit; }

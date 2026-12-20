@@ -86,6 +86,7 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd(host.hypridle or "hypridle")
     -- Night light (quick settings tile): warm from the start if it was left on
     hl.exec_cmd("hyprsunset $([ -e ~/.local/state/tide/nightlight ] && echo -t 4000 || echo -i)")
+    hl.exec_cmd("~/.config/hypr/scripts/taildrop.py receive")   -- files from your other Tailscale devices land in Downloads
     hl.exec_cmd("systemctl --user start hyprpolkitagent")  -- password prompts for apps that need admin rights
     hl.exec_cmd("nm-applet --indicator")
     hl.exec_cmd("qs -c appswitch")          -- app switcher panel (~/.config/quickshell/appswitch)
