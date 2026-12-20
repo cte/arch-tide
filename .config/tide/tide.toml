@@ -5,9 +5,12 @@
 # and reloads whatever is running. Each app's own config pulls in its gen file:
 #   Hyprland  hypr/hyprland.lua        dofile(".../tide/gen/tide.lua")
 #   Waybar    waybar/style.css         @import "../tide/gen/waybar.css"
-#   swaync    swaync/style.css         @import ".../tide/gen/swaync.css"
 #   hyprlock  hypr/hyprlock.conf       source = .../tide/gen/hyprlock.conf
 #   Ghostty   ghostty/config           config-file = .../tide/gen/ghostty
+#   Starship  .zshrc                   STARSHIP_CONFIG=.../tide/gen/starship.toml (starship.toml + palette)
+#   fzf       .zshrc                   source .../tide/gen/fzf.zsh
+#   Neovim    nvim/.../colorscheme.lua reads gen/tide.json
+#   Yazi      yazi/make_theme.py       reads gen/tide.json when it rebuilds theme.toml
 #   Quickshell (switcher, palette, OSD, power menu, quick settings, notifications)   Tide.qml -> gen/Tide.qml
 #   Waybar clock script                gen/tide.json
 #
@@ -79,3 +82,19 @@ palette = [
   "#4b6b75", "#ff9aa7", "#b0f0d5", "#fbe7a6", "#9cc4f5", "#d9c4fa", "#a0e6f6", "#f2fbfd",
 ]
 selection = "#1d4a57"
+
+[shade]
+# In-between tones for the terminal apps (prompt, fzf, Neovim, Yazi), darkest first
+crust      = "#061217"
+mantle     = "#0b1d24"   # Neovim floats and menus
+bar        = "#0f2129"   # Yazi's status and tab bars
+hover_dim  = "#10262e"
+surface    = "#13303a"   # Neovim selection
+hover      = "#163846"   # the selected row (fzf, Yazi)
+line       = "#1f4250"   # borders and separators
+surface_hi = "#2e5966"   # float borders
+faint      = "#3d5c66"
+subtle     = "#5f8794"   # quiet text: git info, comments
+quiet      = "#7aa0ab"
+dim        = "#8fb3bf"   # secondary text: paths, headers
+soft       = "#a9c3cb"

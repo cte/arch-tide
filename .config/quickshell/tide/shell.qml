@@ -4,7 +4,7 @@
 //   PowerMenu.qml  power menu (Waybar's power button)
 //   QuickSettings.qml  quick settings (the bar's system icons)
 //   Glance.qml     calendar, weather and system rings (the bar's clock)
-//   Notifications.qml  notification pop-ups and history (instead of swaync); NotificationCard.qml
+//   Notifications.qml  notification pop-ups and history; NotificationCard.qml
 // Look comes from Tide.qml, generated from ~/.config/tide/tide.toml.
 
 import QtQuick

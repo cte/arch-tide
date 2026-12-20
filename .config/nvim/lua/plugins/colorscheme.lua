@@ -1,3 +1,28 @@
+-- Tide's colours, from ~/.config/tide/gen/tide.json (tide/apply.py writes it from tide.toml).
+-- Without it, plain Mocha.
+local function tide_overrides()
+  local f = io.open(vim.fn.expand("~/.config/tide/gen/tide.json"))
+  if not f then return {} end
+  local ok, t = pcall(vim.json.decode, f:read("*a"))
+  f:close()
+  if not ok then return {} end
+  local c, p, s = t.color, t.terminal.palette, t.shade   -- p: the terminal's 16, 1-based
+  return {
+    mocha = {
+      -- syntax-only hues, no Tide token
+      rosewater = "#f3d0c8", flamingo = "#f0b8b8", pink = "#e8a8e0", maroon = "#f497a3",
+      peach = "#f2b880", teal = "#7fe0d6", sky = "#8fdcf0",
+      -- the terminal palette and the shade ramp
+      red = p[2], green = p[3], yellow = p[4], blue = p[5], mauve = p[6], sapphire = c.accent,
+      lavender = p[13],
+      text = c.fg, subtext1 = p[8], subtext0 = s.soft,
+      overlay2 = s.quiet, overlay1 = s.subtle, overlay0 = p[9],
+      surface2 = s.surface_hi, surface1 = s.line, surface0 = s.surface,
+      base = c.window, mantle = s.mantle, crust = s.crust,
+    },
+  }
+end
+
 return {
   {
     "catppuccin/nvim",
@@ -13,18 +38,7 @@ return {
       -- Tide: let Ghostty's blurred glass show through, and recolour Mocha to match
       -- the desktop (same palette as Ghostty, Waybar, Starship).
       transparent_background = true,
-      color_overrides = {
-        mocha = {
-          rosewater = "#f3d0c8", flamingo = "#f0b8b8", pink = "#e8a8e0", mauve = "#c3a6f5",
-          red = "#ff7a8a", maroon = "#f497a3", peach = "#f2b880", yellow = "#f5d77a",
-          green = "#8fe3c0", teal = "#7fe0d6", sky = "#8fdcf0", sapphire = "#6fd3ee",
-          blue = "#6fa8ee", lavender = "#9cc4f5",
-          text = "#e8f6fa", subtext1 = "#c8dde4", subtext0 = "#a9c3cb",
-          overlay2 = "#7aa0ab", overlay1 = "#5f8794", overlay0 = "#4b6b75",
-          surface2 = "#2e5966", surface1 = "#1f4250", surface0 = "#13303a",
-          base = "#07161d", mantle = "#0b1d24", crust = "#061217",
-        },
-      },
+      color_overrides = tide_overrides(),
       default_integrations = false,
       auto_integrations = false,
       integrations = {

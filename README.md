@@ -10,9 +10,8 @@ The repo mirrors the home folder. Real paths such as `~/.config/hypr` are symlin
 | --- | --- |
 | `.config/tide/` | **Start here.** `tide.toml` holds the design tokens (colours, glass, fonts, cursor, motion). `apply.py` writes them into `gen/`, one file per app. `marks/` holds the white app marks used for notification icons. `boot/` holds the boot splash. |
 | `.config/hypr/` | Hyprland (Lua config), the app-switcher logic (`appswitch.lua`), hyprlock and hypridle, and the wallpaper keys |
-| `.config/quickshell/` | Quickshell panels: `appswitch` (Cmd+Tab style switcher), `launcher` (command palette with an app allowlist, and clipboard history from `cliphist`), `overview` (Mission Control: the workspace's windows spread out on glass cards, under miniatures of every workspace; drag a window onto one to move it, middle-click to close, type to pick out), `tide` (volume/brightness pop-up and power menu) |
-| `.config/waybar/` | The top bar, a pager that always shows 5 workspaces, and the clock script |
-| `.config/swaync/` | swaync's settings, retired: notifications are Quickshell's (`quickshell/tide/Notifications.qml`) and `swaync.service` is masked |
+| `.config/quickshell/` | Quickshell panels: `appswitch` (Cmd+Tab style switcher), `launcher` (command palette with an app allowlist, and clipboard history from `cliphist`), `overview` (Mission Control: the workspace's windows spread out on glass cards, under miniatures of every workspace; drag a window onto one to move it, middle-click to close, type to pick out), `tide` (quick settings, the glance panel from the clock, notifications, the volume/brightness pop-up and the power menu) |
+| `.config/waybar/` | The top bar: a pager that always shows 5 workspaces, the clock with CPU and memory sparklines (drawn by the glance panel), and the system icons |
 | `.config/ghostty/` | The terminal |
 | `.config/yazi/` | The file manager; `make_theme.py` builds `theme.toml` |
 | `.config/nvim/`, `starship/`, `bat/` | Editor, prompt and pager |
@@ -39,7 +38,7 @@ sudo ~/.config/tide/system/install.sh
 
 `link.sh` replaces anything already at the linked paths (`--force`), then:
 
-- runs `tide/apply.py`, which writes `gen/`, sets the cursor, and builds the notification icons along with swaync's icon drop-in
+- runs `tide/apply.py`, which writes `gen/`, sets the cursor, and builds the notification icons
 - hides launcher apps that aren't on the allowlist
 - makes Yazi the folder handler
 - fixes Wispr Flow's icon name
@@ -73,17 +72,23 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Keys | Action |
 | --- | --- |
 | Super+Space | Command palette |
+| Alt+Tab (+Shift) | App switcher: next (previous) app, the Mac's Cmd+Tab |
 | Super+Shift+V | Clipboard history (Enter copies, Alt+⌫ deletes) |
 | Super+Ctrl+↑, or 3-finger swipe up | Mission Control (Super+Ctrl+↓, a swipe down or Esc closes) |
 | Super+Q / E | Terminal / files (Yazi) |
+| Super+` | Drop-down terminal |
 | Super+C | Close window |
 | Super+F / V | Fullscreen / float |
+| Super+T / P | Flip the split / pseudotile |
 | Super+Escape | Lock |
 | Super+1…0 (+Shift) | Go to workspace (move window there) |
 | Super+Ctrl+←/→ (+Shift) | Previous/next workspace (take the window along) |
-| Super+arrows (+Shift) | Focus (move) window |
+| Super+arrows or H/J/K/L (+Shift) | Focus (move) window |
 | Super+S (+Shift) | Scratchpad |
 | Super+W / Shift+W | Random wallpaper / wallpaper gallery |
 | Super+Alt+←/→ | Previous/next wallpaper |
 | Print, Shift+Print, Super+Print | Screenshot of a region, a window, or the whole screen |
+| Super+Shift+P | Screenshot of a region, for keyboards without Print |
+| F10 | Airplane mode |
+| Click the clock or the sparklines | Glance: calendar, weather, system load |
 | Super+M, power key | Power menu (log out, restart, shut down…) |

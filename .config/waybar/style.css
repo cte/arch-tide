@@ -16,7 +16,7 @@ window#waybar {
     color: @fg;
 }
 
-/* Tooltips (incl. the clock's calendar): glass from the tokens, blurred by Hyprland (blur_popups) */
+/* Tooltips: glass from the tokens, blurred by Hyprland (blur_popups) */
 /* No letter-spacing here: GTK3 measures tooltip text without it, so the box opens too tall, then shrinks */
 tooltip label { color: @fg; padding: 10px 14px; }
 
@@ -71,7 +71,6 @@ tooltip label { color: @fg; padding: 10px 14px; }
 }
 #workspaces button.urgent { background: @warn; }
 
-#custom-clock { font-weight: 500; }
 /* CPU and memory sparklines beside the clock (image#load) */
 #image.load { padding: 0 6px; }   /* 6px all round inside the hover wash (28px tall, image 16px) */
 
@@ -81,7 +80,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
     font-size: 16px;
 }
 #custom-awake:hover, #pulseaudio:hover, #backlight:hover, #network:hover, #bluetooth:hover,
-#power-profiles-daemon:hover { background: @hover; }
+#power-profiles-daemon:hover, #custom-airplane:hover { background: @hover; }
 #custom-awake { color: @fg-dim; padding: 0; margin-left: -3px; }   /* custom modules draw wider: this keeps the 32px step */
 #custom-awake.on { color: @accent; }
 #bluetooth.off, #bluetooth.disabled { color: @fg-dim; }

@@ -17,7 +17,6 @@ DIRS=(
   .config/waybar
   .config/ghostty
   .config/quickshell
-  .config/swaync
   .config/tide
   .config/yazi
   .config/starship
@@ -79,4 +78,5 @@ done
 systemctl --user daemon-reload
 
 echo
-echo "Done. Boot splash and auto-login (once, needs root): sudo ~/.config/tide/boot/install.sh"
+echo "Done. Once, as root: sudo ~/.config/tide/boot/install.sh (boot splash, auto-login)"
+echo "                    sudo ~/.config/tide/system/install.sh (power key opens the power menu)"

@@ -1,6 +1,9 @@
 "$schema" = 'https://starship.rs/config-schema.json'
 
-palette = 'tide'   # was 'hardcore' (Monokai), still defined below
+# Colours: [palettes.tide] comes from tide.toml. tide/apply.py writes gen/starship.toml
+# (this file plus the palette), which .zshrc points Starship at: rerun apply.py after
+# editing this file.
+palette = 'tide'
 
 format = """
 $git_branch$git_status\
@@ -11,19 +14,6 @@ $line_break\
 $directory\
 $character\
 """
-
-# https://gogh-co.github.io/Gogh/
-[palettes.hardcore]
-success = "#a6e22e"
-error = "#f92672"
-separator = "#333333"
-username = "#a6e22e"
-hostname = "#a6e22e"
-directory = "#999999"
-git = "#666666"
-environment = "#444444"
-cmd_duration = "#fd971f"
-git_status = "#f92672"
 
 # [username]
 # show_always = true
@@ -78,16 +68,3 @@ truncation_length = 2
 [character]
 success_symbol = "[](fg:success)"
 error_symbol = "[](fg:error)"
-
-# Tide: same palette as Ghostty, Waybar and the rest of the desktop
-[palettes.tide]
-success = "#8fe3c0"
-error = "#ff7a8a"
-separator = "#1f4250"
-username = "#6fd3ee"
-hostname = "#6fd3ee"
-directory = "#8fb3bf"
-git = "#5f8794"
-environment = "#4b6b75"
-cmd_duration = "#f5d77a"
-git_status = "#6fd3ee"

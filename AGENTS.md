@@ -10,7 +10,7 @@ This repo is the live desktop config for this machine. Paths under `~` are symli
 - Hyprland is configured in **Lua** (`hyprland.lua`, Hyprland 0.57). Check with `hyprctl configerrors`, where empty means OK.
 - Ctrl and Alt are swapped (`ctrl:swap_lalt_lctl`). A bind written `ALT` is pressed with the key labelled Ctrl.
 - The palette hides apps by allowlist (`.config/quickshell/launcher/allowlist` plus `sync-allowlist.py`). It writes `NoDisplay` copies into `~/.local/share/applications`. Don't commit those.
-- Notifications are Quickshell's (`quickshell/tide/Notifications.qml`); `swaync.service` is masked so D-Bus can't start it. Editing the tide Quickshell files keeps the notifications (keepOnReload), but restarting it (`qs kill -c tide`) clears them, so warn the user before you do that.
+- Notifications are Quickshell's (`quickshell/tide/Notifications.qml`). Editing the tide Quickshell files keeps the notifications (keepOnReload), but restarting it (`qs kill -c tide`) clears them, so warn the user before you do that.
 - Adding a new linked path means adding it to `DIRS` or `FILES` in `scripts/link.sh`.
 
 ## Checks

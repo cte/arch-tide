@@ -4,15 +4,19 @@
 Keeps every Nerd Font icon glyph from the preset but recolours them into the Tide
 palette (folders teal, everything else one calm tone), and restyles the UI parts.
 Usage: make_theme.py PRESET.toml OUT.toml
+Colours come from ~/.config/tide/gen/tide.json (tide/apply.py writes it from tide.toml).
 """
-import re, sys
+import json, os, re, sys
 
 preset, out = sys.argv[1], sys.argv[2]
 src = open(preset, encoding="utf-8").read()
 
-ACCENT, FG, DIM, FAINT = "#6fd3ee", "#e8f6fa", "#8fb3bf", "#3d5c66"
-EDGE, HOVER, HOVER_DIM, BAR = "#1f4250", "#163846", "#10262e", "#0f2129"
-WARN, CRIT, MINT = "#f5d77a", "#ff7a8a", "#8fe3c0"
+with open(os.path.expanduser("~/.config/tide/gen/tide.json"), encoding="utf-8") as f:
+    tide = json.load(f)
+c, sh = tide["color"], tide["shade"]
+ACCENT, FG, DIM, FAINT = c["accent"], c["fg"], sh["dim"], sh["faint"]
+EDGE, HOVER, HOVER_DIM, BAR = sh["line"], sh["hover"], sh["hover_dim"], sh["bar"]
+WARN, CRIT, MINT, BASE = c["warn"], c["crit"], c["ok"], c["base"]
 
 # --- icons: take the preset [icon] section verbatim, recolour every fg ---
 icon = src[src.index("[icon]"):]
@@ -40,24 +44,24 @@ marker_cut      = {{ fg = "{CRIT}",   bg = "{CRIT}" }}
 marker_marked   = {{ fg = "{ACCENT}", bg = "{ACCENT}" }}
 marker_selected = {{ fg = "{WARN}",   bg = "{WARN}" }}
 marker_symbol   = "▎"
-count_copied   = {{ fg = "#04161e", bg = "{MINT}" }}
-count_cut      = {{ fg = "#04161e", bg = "{CRIT}" }}
-count_selected = {{ fg = "#04161e", bg = "{WARN}" }}
+count_copied   = {{ fg = "{BASE}", bg = "{MINT}" }}
+count_cut      = {{ fg = "{BASE}", bg = "{CRIT}" }}
+count_selected = {{ fg = "{BASE}", bg = "{WARN}" }}
 border_symbol = "│"
 border_style  = {{ fg = "{EDGE}" }}
 
 [tabs]
-active   = {{ fg = "#04161e", bg = "{ACCENT}", bold = true }}
+active   = {{ fg = "{BASE}", bg = "{ACCENT}", bold = true }}
 inactive = {{ fg = "{DIM}", bg = "{BAR}" }}
 sep_inner = {{ open = "", close = "" }}
 sep_outer = {{ open = "", close = "" }}
 
 [mode]
-normal_main = {{ fg = "#04161e", bg = "{ACCENT}", bold = true }}
+normal_main = {{ fg = "{BASE}", bg = "{ACCENT}", bold = true }}
 normal_alt  = {{ fg = "{ACCENT}", bg = "{BAR}" }}
-select_main = {{ fg = "#04161e", bg = "{WARN}", bold = true }}
+select_main = {{ fg = "{BASE}", bg = "{WARN}", bold = true }}
 select_alt  = {{ fg = "{WARN}", bg = "{BAR}" }}
-unset_main  = {{ fg = "#04161e", bg = "{CRIT}", bold = true }}
+unset_main  = {{ fg = "{BASE}", bg = "{CRIT}", bold = true }}
 unset_alt   = {{ fg = "{CRIT}", bg = "{BAR}" }}
 
 [indicator]
@@ -91,7 +95,7 @@ separator_style = {{ fg = "{FAINT}" }}
 [confirm]
 border  = {{ fg = "{EDGE}" }}
 title   = {{ fg = "{ACCENT}" }}
-btn_yes = {{ fg = "#04161e", bg = "{ACCENT}" }}
+btn_yes = {{ fg = "{BASE}", bg = "{ACCENT}" }}
 btn_no  = {{ fg = "{DIM}" }}
 
 [spot]

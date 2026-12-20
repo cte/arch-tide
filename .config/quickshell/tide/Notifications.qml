@@ -1,5 +1,4 @@
-// Notifications: Tide's own notification service (org.freedesktop.Notifications), in place
-// of swaync. New ones pop up at the top right, under the bar; all of them are listed in
+// Notifications: Tide's own notification service (org.freedesktop.Notifications). New ones pop up at the top right, under the bar; all of them are listed in
 // quick settings (QuickSettings.qml), grouped by app. Cards: NotificationCard.qml.
 //
 //   pop-ups    at most 3, newest on top; they leave after 5 s (low urgency), 10 s (normal)
@@ -10,8 +9,6 @@
 //              except "transient" ones, which go when their pop-up does.
 //   replacing  a notification with the same x-canonical-private-synchronous tag as an
 //              earlier one (volume, airplane mode, ...) replaces it.
-//
-// swaync.service is masked (systemctl --user mask swaync), so D-Bus can't start it instead.
 
 import QtQuick
 import Quickshell

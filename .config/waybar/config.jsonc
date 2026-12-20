@@ -34,8 +34,8 @@
         // (Hyprland deletes empty workspaces you're not on). 6-10 appear when used.
         "persistent-workspaces": { "*": 5 }
     },
-    // Clock text and calendar come from a script: Waybar's own clock can't drop the
-    // leading zero ("01:51"). Hover: calendar; scroll: change its month.
+    // Clock text comes from a script: Waybar's own clock can't drop the leading zero
+    // ("01:51"). Click: the glance panel (calendar, weather, system).
     "custom/clock": {
         "exec": "~/.config/waybar/scripts/clock.py",
         "return-type": "json",
@@ -79,7 +79,7 @@
         "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
     // Bluetooth: icon shows off / on / connected; hover lists connected devices
-    // (with battery where the device reports it); click opens Overskride
+    // (with battery where the device reports it); click opens quick settings
     "bluetooth": {
         "format": "",
         "format-disabled": "",

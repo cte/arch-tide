@@ -50,7 +50,7 @@ def write(name, text):
 def main():
     with open(os.path.join(HERE, "tide.toml"), "rb") as f:
         t = tomllib.load(f)
-    c, a, r, s, ft, m, term, cur = (t[k] for k in ("color", "alpha", "radius", "space", "font", "motion", "terminal", "cursor"))
+    c, a, r, s, ft, m, term, cur, sh = (t[k] for k in ("color", "alpha", "radius", "space", "font", "motion", "terminal", "cursor", "shade"))
     os.makedirs(GEN, exist_ok=True)
 
     # Derived colours every app shares
@@ -79,47 +79,6 @@ def main():
 
 * {{ font-family: "{ft['ui_icons']}", "{ft['ui']}", sans-serif; font-size: {ft['size']}px; }}
 tooltip {{ background: @panel; border: 1px solid @edge; border-radius: {r['popover']}px; }}
-""")
-
-    # ---- swaync (GTK4 CSS: custom properties; also sets swaync's own variables)
-    write("swaync.css", f"""/* {HEADER} */
-:root {{
-  --tide-glass: {css(*d['glass'])};
-  --tide-edge: {css(*d['edge'])};
-  --tide-hilite: {css(*d['hilite'])};
-  --tide-fg: {css(c['fg'])};
-  --tide-soft: {css(*d['soft'])};
-  --tide-dim: {css(*d['dim'])};
-  --tide-accent: {css(c['accent'])};
-  --tide-crit: {css(c['crit'])};
-  --tide-radius-panel: {r['panel']}px;
-  --tide-radius-row: {r['row']}px;
-  --tide-radius-control: {r['control']}px;
-  --tide-pad: {s['panel_pad']}px;
-  --tide-font: "{ft['ui_icons']}", "{ft['ui']}", sans-serif;
-  --tide-size: {ft['size']}px;
-  --tide-size-small: {ft['size_small']}px;
-  --tide-size-title: {ft['size_title']}px;
-  --tide-fast: {m['fast']}ms;
-  --tide-normal: {m['normal']}ms;
-
-  /* swaync's own variables */
-  --cc-bg: {css(*d['glass'])};
-  --noti-bg: {', '.join(map(str, rgb(c['base'])))};
-  --noti-bg-alpha: {a['glass']:g};
-  --noti-bg-darker: {css(c['base'], min(1, a['glass'] + 0.1))};
-  --noti-bg-hover: {css(*d['hilite'])};
-  --noti-bg-focus: {css(c['accent'], a['hilite'] * 0.7)};
-  --noti-border-color: {css(*d['edge'])};
-  --noti-close-bg: {css(c['muted'], 0.10)};
-  --noti-close-bg-hover: {css(c['crit'], 0.55)};
-  --text-color: {css(c['fg'])};
-  --text-color-disabled: {css(*d['dim'])};
-  --bg-selected: {css(c['accent'])};
-  --border-radius: {r['panel']}px;
-  --font-size-summary: {ft['size_title']}px;
-  --font-size-body: {ft['size']}px;
-}}
 """)
 
     # ---- hyprlock
@@ -161,6 +120,33 @@ cursor-color = {c['accent']}
 selection-background = {term['selection']}
 selection-foreground = {c['fg']}
 {pal}
+""")
+
+    # ---- fzf (sourced by .zshrc; fzf-tab's menus use it too)
+    p = term["palette"]
+    write("fzf.zsh", f"""# {HEADER}
+export FZF_DEFAULT_OPTS="--color=bg:-1,bg+:{sh['hover']},fg:{p[7]},fg+:{c['fg']},hl:{c['accent']},hl+:{p[14]} \\
+ --color=info:{p[8]},prompt:{c['accent']},pointer:{c['accent']},marker:{c['ok']},spinner:{c['accent']},header:{sh['dim']} \\
+ --color=border:{sh['line']},gutter:-1,query:{c['fg']} --pointer='▌' --marker='▎'"
+""")
+
+    # ---- Starship: its own config plus the Tide palette (it can't include files)
+    with open(os.path.join(HERE, "..", "starship", "starship.toml"), encoding="utf-8") as f:
+        prompt = f.read()
+    write("starship.toml", f"""# {HEADER}: ~/.config/starship/starship.toml plus [palettes.tide]
+{prompt.rstrip()}
+
+[palettes.tide]
+success = "{c['ok']}"
+error = "{c['crit']}"
+separator = "{sh['line']}"
+username = "{c['accent']}"
+hostname = "{c['accent']}"
+directory = "{sh['dim']}"
+git = "{sh['subtle']}"
+environment = "{p[8]}"
+cmd_duration = "{c['warn']}"
+git_status = "{c['accent']}"
 """)
 
     # ---- Hyprland (Lua)
@@ -261,18 +247,12 @@ def notify_icons():
     """Copy each white mark (marks/<app id>.svg|png) into gen/notify-icons as an icon named
     after the app id and its .desktop Icon=, shrunk to 72% of the icon box so it reads like
     the B mockup. Quickshell's notification cards (quickshell/tide/NotificationCard.qml) look
-    them up here by app id. The swaync drop-in below dates from swaync (now masked) and does
-    nothing while it is off.
-    The small badge on an avatar is its own image (a dark disc with the mark), in the
-    16x16@2 slot that swaync's 18pt badge picks on this 2x screen, so an empty badge
-    slot draws nothing."""
-    base = os.path.join(GEN, "notify-icons", "icons", "hicolor")
-    out, badges = os.path.join(base, "scalable", "apps"), os.path.join(base, "16x16@2", "apps")
-    for d in (out, badges):
-        if os.path.isdir(d):
-            for f in os.listdir(d):
-                os.remove(os.path.join(d, f))
-        os.makedirs(d, exist_ok=True)
+    them up here by app id, and draw the badge on an avatar themselves."""
+    out = os.path.join(GEN, "notify-icons", "icons", "hicolor", "scalable", "apps")
+    if os.path.isdir(out):
+        for f in os.listdir(out):
+            os.remove(os.path.join(out, f))
+    os.makedirs(out, exist_ok=True)
     marks = os.path.join(HERE, "marks")
     names = []
     for f in sorted(os.listdir(marks)):
@@ -287,31 +267,10 @@ def notify_icons():
         subprocess.run(["magick", "-background", "none", "-density", "600", os.path.join(marks, f),
                         "-resize", "104x104", "-gravity", "center", "-extent", "144x144", first],
                        check=True)
-        badge = os.path.join(badges, stem + ".png")
-        subprocess.run(["magick", "-size", "36x36", "xc:none",
-                        "-fill", "#0b2630", "-stroke", "rgba(232,246,250,0.18)", "-strokewidth", "2",
-                        "-draw", "circle 18,18 18,1.5",
-                        "(", "-background", "none", "-density", "600", os.path.join(marks, f),
-                        "-resize", "20x20", ")", "-gravity", "center", "-composite", badge],
-                       check=True)
         for t in sorted(targets - {stem}):
             os.symlink(stem + ".png", os.path.join(out, t + ".png"))
-            os.symlink(stem + ".png", os.path.join(badges, t + ".png"))
         names += sorted(targets)
     print("wrote gen/notify-icons:", ", ".join(names))
-
-    dropin = os.path.expanduser("~/.config/systemd/user/swaync.service.d/tide-icons.conf")
-    os.makedirs(os.path.dirname(dropin), exist_ok=True)
-    text = (f"# {HEADER}\n"
-            "# Tide's white app marks for notifications only (see notify_icons in apply.py).\n"
-            "[Service]\n"
-            f"Environment=XDG_DATA_DIRS={os.path.join(GEN, 'notify-icons')}:/usr/local/share:/usr/share\n")
-    old = open(dropin, encoding="utf-8").read() if os.path.exists(dropin) else ""
-    if old != text:
-        with open(dropin, "w", encoding="utf-8") as f:
-            f.write(text)
-        run("systemctl", "--user", "daemon-reload")
-        print("wrote swaync drop-in (restart swaync to apply)")
 
 
 def run(*cmd):

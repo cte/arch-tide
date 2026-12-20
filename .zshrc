@@ -5,7 +5,9 @@ export EDITOR="nvim"
 export PATH="$HOME/.local/bin:$PATH"
 export SCREENDIR="$HOME/.screen"
 export FLYCTL_INSTALL="$HOME/.fly"
-export STARSHIP_CONFIG="$HOME/.config/starship/starship.toml"
+# Starship reads Tide's copy: starship.toml plus the palette, written by tide/apply.py
+export STARSHIP_CONFIG="$HOME/.config/tide/gen/starship.toml"
+[ -f "$STARSHIP_CONFIG" ] || STARSHIP_CONFIG="$HOME/.config/starship/starship.toml"
 export PATH="$FLYCTL_INSTALL/bin:$PATH"
 
 # History
@@ -34,7 +36,6 @@ alias vim='nvim'
 alias cat='bat'
 alias screen='TERM=screen screen'
 alias ports='sudo ss -lptn'
-alias gogh='bash -c "$(wget -qO- https://git.io/vQgMr)"'
 alias update='sudo pacman -Syu'
 
 psg() {
@@ -74,10 +75,9 @@ bindkey '^[[3~' delete-char
 
 # fzf key bindings: Ctrl+R fuzzy history, Ctrl+T insert a file path.
 # Loaded before the plugins so fzf-tab (below) keeps the Tab key.
-# Tide colours for fzf (and fzf-tab's menus): see-through background, teal accents
-export FZF_DEFAULT_OPTS="--color=bg:-1,bg+:#163846,fg:#c8dde4,fg+:#e8f6fa,hl:#6fd3ee,hl+:#a0e6f6 \
- --color=info:#4b6b75,prompt:#6fd3ee,pointer:#6fd3ee,marker:#8fe3c0,spinner:#6fd3ee,header:#8fb3bf \
- --color=border:#1f4250,gutter:-1,query:#e8f6fa --pointer='▌' --marker='▎'"
+# Tide colours for fzf (and fzf-tab's menus): see-through background, teal accents.
+# Written from tide.toml by tide/apply.py.
+[ -f ~/.config/tide/gen/fzf.zsh ] && source ~/.config/tide/gen/fzf.zsh
 if command -v fzf >/dev/null 2>&1; then
   source <(fzf --zsh)
 fi
