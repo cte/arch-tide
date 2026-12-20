@@ -9,10 +9,11 @@
 //              to switch °F/°C. Refreshed every 15 minutes while the shell runs.
 //   rings      CPU, GPU (amdgpu's gpu_busy_percent), memory and disk (/), and network
 //              throughput with the last minute as a sparkline; read every 2 s while open
-//   activity   the apps using the most CPU or memory (procs.py, only while open): the last
-//              minute as a sparkline, click to switch to the app, Quit on hover (click
-//              twice; Shift: force quit). The CPU column is a share of the whole machine,
-//              so the rows add up to the CPU ring. "Open btop" for everything.
+//   activity   the processes using the most CPU or memory, measured and sorted as btop does
+//              by default (procs.py, only while open), each with its app's icon and name:
+//              the last minute as a sparkline, click to switch to the app, Quit on hover
+//              (click twice; Shift: force quit). The CPU column is a share of the whole
+//              machine, like the CPU ring. "Open btop" for everything.
 //   footer     the date, and how long the machine has been up
 // Toggle: Hyprland custom event "glance\ttoggle" (waybar/scripts/glance.sh), or
 //         qs -c tide ipc call glance toggle
@@ -198,29 +199,30 @@ Scope {
         command: ["sh", "-c", "ls /sys/class/drm/card*/device/gpu_busy_percent 2>/dev/null | head -1"]
         stdout: StdioCollector { onStreamFinished: gl.gpuPath = text.trim() }
     }
-    // ---- activity: the apps using the most CPU or memory --------------------------------
-    // procs.py runs only while the panel is open and prints the groups every 2 s.
+    // ---- activity: the processes using the most CPU or memory ---------------------------
+    // procs.py runs only while the panel is open and prints the rows every 2 s, like btop.
     property var activity: []
     property int procCount: 0
     property string actSort: "cpu"          // or "mem"
-    property string armed: ""               // the group whose Quit was clicked once
+    property string armed: ""               // the process whose Quit was clicked once
     property bool armedForce: false
     readonly property var actRows: {
-        const k = actSort;
-        return activity.slice().sort((a, b) => (b[k] - a[k]) || a.name.localeCompare(b.name)).slice(0, 6);
+        // CPU: btop's "cpu lazy" order, worked out by procs.py. Memory: largest first.
+        const rows = activity.slice();
+        return (actSort === "mem" ? rows.sort((a, b) => b.mem - a.mem) : rows.sort((a, b) => a.lazy - b.lazy)).slice(0, 6);
     }
-    // One scale for every sparkline, so a busy app looks busier than an idle one (1 % at least).
+    // One scale for every sparkline, so a busy process looks busier than an idle one (1 % at least).
     readonly property real actTop: Math.max(1, ...actRows.map(g => Math.max(...g.hist)))
     Process {
         running: gl.open
         command: ["python3", "-I", Quickshell.shellDir + "/procs.py"]
         stdout: SplitParser {
             onRead: line => {
-                try { const d = JSON.parse(line); gl.activity = d.groups; gl.procCount = d.procs; } catch (e) {}
+                try { const d = JSON.parse(line); gl.activity = d.rows; gl.procCount = d.procs; } catch (e) {}
             }
         }
     }
-    // White app marks (~/.config/tide/marks), by window class, desktop entry or process name.
+    // White app marks (~/.config/tide/marks), by window class, desktop entry, app or process name.
     readonly property string marksDir: Quickshell.env("HOME") + "/.config/tide/marks"
     property var markIndex: ({})
     Process {
@@ -238,7 +240,7 @@ Scope {
         }
     }
     function actMark(g, entry) {
-        for (const k of [g.cls, entry && entry.id, g.name]) {
+        for (const k of [g.cls, entry && entry.id, g.app, g.name]) {
             const f = k && markIndex[k.toLowerCase()];
             if (f) return "file://" + marksDir + "/" + f;
         }
@@ -249,14 +251,17 @@ Scope {
         Quickshell.execDetached(["hyprctl", "dispatch", 'hl.dsp.focus({ window = "address:' + g.addr + '" })']);
         close();
     }
-    // The first click arms Quit, a second within 3 s sends it: SIGTERM to the app (it closes as
-    // if you quit it), or with Shift on either click SIGKILL to all of its processes.
-    function quitGroup(g, force) {
+    // The first click arms Quit, a second within 3 s sends it to that process, as btop's
+    // Terminate does: SIGTERM (it closes as if you quit it), or with Shift on either click SIGKILL.
+    function quitProc(g, force) {
         if (armed !== g.key) { armed = g.key; armedForce = force; disarm.restart(); return; }
-        const hard = armedForce || force;
-        const pids = (hard ? g.pids : g.roots).map(String);
-        if (pids.length) Quickshell.execDetached(["kill", hard ? "-KILL" : "-TERM"].concat(pids));
+        Quickshell.execDetached(["kill", armedForce || force ? "-KILL" : "-TERM", String(g.pid)]);
         armed = "";
+    }
+    // The app's name beside the process's, when it says something more ("chrome · Google Chrome").
+    function appLabel(g, entry) {
+        const app = (entry && entry.name) || g.app, flat = s => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+        return app && flat(app) !== flat(g.name) ? app : "";
     }
     Timer { id: disarm; interval: 3000; onTriggered: gl.armed = "" }
 
@@ -964,7 +969,7 @@ Scope {
                                         Glyph {
                                             visible: ar.mark === ""
                                             x: 8; width: 18; anchors.verticalCenter: parent.verticalCenter
-                                            name: ar.g.addr ? "app-window" : ["zsh", "bash", "sh", "fish"].includes(ar.g.name) ? "terminal" : "cog"
+                                            name: ar.g.addr ? "app-window" : ["zsh", "bash", "sh", "fish"].includes(ar.g.app) ? "terminal" : "cog"
                                             color: Tide.dim; font.pixelSize: 15
                                         }
                                         Row {
@@ -973,14 +978,17 @@ Scope {
                                             readonly property real room: spark.x - 36 - 12
                                             Label {
                                                 id: arName
-                                                width: Math.min(implicitWidth, parent.room - (arCount.visible ? arCount.implicitWidth + 6 : 0))
-                                                text: (ar.entry && ar.entry.name) || ar.g.name
+                                                width: Math.min(implicitWidth, parent.room)
+                                                text: ar.g.name
                                                 font.weight: Font.Medium
                                             }
                                             Label {
-                                                id: arCount
-                                                visible: ar.g.count > 1 && parent.room - arName.implicitWidth > 90
-                                                text: "· " + ar.g.count + " processes"
+                                                id: arApp
+                                                readonly property string app: gl.appLabel(ar.g, ar.entry)
+                                                visible: app !== "" && parent.room - arName.implicitWidth > 40
+                                                width: Math.min(implicitWidth, parent.room - arName.implicitWidth - 6)
+                                                elide: Text.ElideRight
+                                                text: "· " + app
                                                 color: Tide.faint; font.pixelSize: Tide.sizeSmall
                                                 anchors.baseline: arName.baseline
                                             }
@@ -1023,7 +1031,7 @@ Scope {
                                             color: gl.actSort === "mem" ? Tide.fg : Tide.soft
                                             font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 }
                                         }
-                                        Rectangle {     // Quit: on hover, for your own apps
+                                        Rectangle {     // Quit: on hover, for your own processes
                                             visible: ar.g.quit && (ar.hot || ar.isArmed)
                                             anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
                                             width: quitText.implicitWidth + 16; height: 22; radius: 6
@@ -1041,7 +1049,7 @@ Scope {
                                                 anchors.fill: parent
                                                 hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: m => gl.quitGroup(ar.g, (m.modifiers & Qt.ShiftModifier) !== 0)
+                                                onClicked: m => gl.quitProc(ar.g, (m.modifiers & Qt.ShiftModifier) !== 0)
                                             }
                                         }
                                     }
