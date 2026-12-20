@@ -43,33 +43,39 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #custom-clock:hover, #image.load:hover { background: @hover; }
 #custom-power:hover { background: alpha(@crit, 0.25); color: @fg; }
 
-/* Workspaces: hairline dashes; the active one is longer, teal, softly glowing */
-#workspaces { padding: 0 9px; }   /* first dash 16px in, matching power on the right */
+/* Workspaces: hairline dashes; the active one is longer, teal, softly glowing.
+   Each button is an invisible target the full height of the bar, covering the gaps
+   between dashes too; the dash itself is drawn on the label inside it. */
+#workspaces { padding: 0; margin: 0; }
 #workspaces button {
+    padding: 18px 3px 19px 2px;   /* 3px-tall dash, centred on the icons' line; 5px between dashes */
+    margin: 0;
+    min-width: 0;
+    min-height: 0;
+    font-size: 0;
+    background: none;
+    box-shadow: none;
+    border-radius: 0;
+}
+#workspaces button:first-child { padding-left: 9px; }   /* first dash 16px in, matching power on the right */
+#workspaces button:last-child  { padding-right: 9px; }
+#workspaces button:hover { background: none; box-shadow: none; text-shadow: none; }
+#workspaces button label {
     min-width: 12px;
     min-height: 3px;
-    padding: 0;
-    margin: 13px 0 12px 5px;   /* 3px-tall dash, centred on the icons' line */
     font-size: 0;
     border-radius: 2px;
     background: alpha(@fg, 0.30);
-    box-shadow: none;
     transition: all 200ms ease;
 }
-#workspaces button:first-child { margin-left: 0; }
-#workspaces button label { font-size: 0; }
-#workspaces button:hover {
-    background: alpha(@fg, 0.65);
-    box-shadow: none;
-    text-shadow: none;
-}
-#workspaces button.empty { background: alpha(@fg, 0.12); }   /* nothing on it yet */
-#workspaces button.active {
+#workspaces button:hover label { background: alpha(@fg, 0.65); }
+#workspaces button.empty label { background: alpha(@fg, 0.12); }   /* nothing on it yet */
+#workspaces button.active label {
     min-width: 22px;
     background: @accent;
     box-shadow: 0 0 6px alpha(@accent, 0.7);
 }
-#workspaces button.urgent { background: @warn; }
+#workspaces button.urgent label { background: @warn; }
 
 /* CPU and memory sparklines beside the clock (image#load) */
 #image.load { padding: 0 6px; }   /* 6px all round inside the hover wash (28px tall, image 16px) */
