@@ -9,8 +9,8 @@
 //              to switch °F/°C. Refreshed every 15 minutes while the shell runs.
 //   rings      CPU, GPU (amdgpu's gpu_busy_percent), memory and disk (/), and network
 //              throughput with the last minute as a sparkline; read every 2 s while open
-//   activity   the processes using the most CPU or memory, measured and sorted as btop does
-//              by default (procs.py, only while open), each with its app's icon and name:
+//   activity   the processes using the most CPU or memory, measured as btop does (procs.py,
+//              only while open), highest first, each with its app's icon and name:
 //              the last minute as a sparkline, click to switch to the app, Quit on hover
 //              (click twice; Shift: force quit). The CPU column is a share of the whole
 //              machine, like the CPU ring. "Open btop" for everything.
@@ -207,9 +207,10 @@ Scope {
     property string armed: ""               // the process whose Quit was clicked once
     property bool armedForce: false
     readonly property var actRows: {
-        // CPU: btop's "cpu lazy" order, worked out by procs.py. Memory: largest first.
+        // Highest first (btop's "cpu direct"); idle processes by their average since they started.
         const rows = activity.slice();
-        return (actSort === "mem" ? rows.sort((a, b) => b.mem - a.mem) : rows.sort((a, b) => a.lazy - b.lazy)).slice(0, 6);
+        return (actSort === "mem" ? rows.sort((a, b) => b.mem - a.mem)
+                                  : rows.sort((a, b) => (b.cpu - a.cpu) || (b.avg - a.avg))).slice(0, 6);
     }
     // One scale for every sparkline, so a busy process looks busier than an idle one (1 % at least).
     readonly property real actTop: Math.max(1, ...actRows.map(g => Math.max(...g.hist)))

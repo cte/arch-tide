@@ -111,7 +111,7 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Alt+Shift+5 | Capture bar: screenshot a region, window or screen, record, copy text; T sets a 3 or 10 s timer |
 | F10 | Airplane mode |
 | Super+A, or click the system icons | Quick settings |
-| Super+N, or click the clock or the sparklines | Glance: calendar, weather, system load, and the processes using the most CPU or memory, measured and sorted as btop does (click one to switch to its app; Quit on hover, click twice) |
+| Super+N, or click the clock or the sparklines | Glance: calendar, weather, system load, and the processes using the most CPU or memory, measured as btop does (click one to switch to its app; Quit on hover, click twice) |
 | Super+Backspace / Return | Dismiss / open the newest notification |
 | Super+Shift+D | Do not disturb |
 | Super+M, power key | Power menu (log out, restart, shut down…) |

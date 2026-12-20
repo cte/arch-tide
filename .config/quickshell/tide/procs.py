@@ -5,14 +5,12 @@ Glance runs this only while it is open. It prints one JSON line half a second af
 starts, then one every 2 seconds (btop's default), and stops when Glance closes (or if it is
 orphaned).
 
-Each row is one process, as in btop with its default settings:
+Each row is one process, measured as btop measures it by default:
   name  the process's own name (/proc/pid/comm), as btop's Program column
   cpu   share of the whole machine over the last interval: its CPU time against the time
         every core had (/proc/stat), so 100 % is all cores busy (btop's proc_per_core off)
   mem   resident memory, libraries shared with other processes included (btop's Mem)
-  lazy  its place in btop's "cpu lazy" order: by average CPU since the process started, then
-        anything busy right now (above 10 to 30 %) moved to the top, so the list is easy to
-        follow (btop_shared.cpp proc_sorter)
+  avg   average CPU since the process started (share of one core), to order the idle ones
   hist  cpu for the last 30 samples (a minute), for the sparkline
   quit  whether Glance offers Quit: your own processes, not the session's parts or shells
 
@@ -132,25 +130,6 @@ def windows():
     return wins
 
 
-def lazy_order(rows):
-    """btop's "cpu lazy" sort: by average CPU since start (cpu_c), then the reordering pass of
-    btop_shared.cpp's proc_sorter, which moves processes busy right now (cpu) to the top."""
-    rows.sort(key=lambda r: -r["cpu_c"])
-    top, target, offset, moved = 10.0, 30.0, 0, 0
-    for i in range(len(rows)):
-        if i <= 5 and rows[i]["cpu"] > top:
-            top = rows[i]["cpu"]
-        elif i == 6:
-            target = top if top > 30.0 else 10.0
-        if i == offset and rows[i]["cpu"] > 30.0:
-            offset += 1
-        elif rows[i]["cpu"] > target:
-            rows.insert(offset, rows.pop(i))
-            moved += 1
-            if moved > 10:
-                break
-    return rows
-
 
 def apps(procs, wins):
     """pid -> its app: {name, cls, addr, quit}, by ancestry (see the top of this file)."""
@@ -233,20 +212,16 @@ def main():
                 h = hist.setdefault(key, deque(maxlen=30))
                 h.append(cpu)
                 rows.append({"key": key, "pid": pid, "name": p["comm"], "cpu": cpu, "mem": p["mem"],
-                             "cpu_c": p["ticks"] / max(1.0, age - p["start"]),
+                             "avg": round(p["ticks"] / max(1.0, age - p["start"]), 4),
                              "app": a["name"], "cls": a["cls"], "addr": a["addr"],
                              "quit": a["quit"] and p["uid"] == ME and p["comm"] not in KEEP,
                              "hist": h})
             live = {r["key"] for r in rows}
             for k in [k for k in hist if k not in live]:
                 del hist[k]
-            lazy_order(rows)
-            for i, r in enumerate(rows):
-                r["lazy"] = i
-            shown = {r["key"]: r for r in rows[:SHOW] + sorted(rows, key=lambda r: -r["mem"])[:SHOW]}
-            out = [dict(r, hist=list(r["hist"]), cpu_c=None) for r in shown.values()]
-            for r in out:
-                del r["cpu_c"]
+            by_cpu = sorted(rows, key=lambda r: (-r["cpu"], -r["avg"]))[:SHOW]   # btop's "cpu direct"
+            by_mem = sorted(rows, key=lambda r: -r["mem"])[:SHOW]
+            out = [dict(r, hist=list(r["hist"])) for r in {r["key"]: r for r in by_cpu + by_mem}.values()]
             try:
                 print(json.dumps({"procs": len(procs) - 1, "rows": out}), flush=True)
             except BrokenPipeError:
