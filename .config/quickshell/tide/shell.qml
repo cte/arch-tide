@@ -14,14 +14,14 @@ import Quickshell
 import Quickshell.Io
 
 ShellRoot {
-    Notifications { id: notes; panelOpen: quick.open; onShowAll: if (!quick.open) quick.toggle() }
+    Notifications { id: notes; panelOpen: quick.open; sharing: privacy.sharing; onShowAll: if (!quick.open) quick.toggle() }
     // One panel at a time, as with macOS's menus
     QuickSettings { id: quick; notes: notes; onOpenChanged: if (open) { glance.close(); power.open = false; } }
     Glance { id: glance; onOpenChanged: if (open) { quick.close(); power.open = false; } }
     Osd { quiet: quick.open }      // the panel's own sliders show the level while it is open
     PowerMenu { id: power; onOpenChanged: if (open) { quick.close(); glance.close(); } }
     BatteryWatch {}
-    Privacy {}
+    Privacy { id: privacy }
 
     // The bar keeps the block that opened a panel highlighted while it's open, like macOS's
     // menu bar: the controls for quick settings, the clock and graphs for glance, the power

@@ -98,4 +98,6 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | F10 | Airplane mode |
 | Super+A, or click the system icons | Quick settings |
 | Super+N, or click the clock or the sparklines | Glance: calendar, weather, system load |
+| Super+Backspace / Return | Dismiss / open the newest notification |
+| Super+Shift+D | Do not disturb |
 | Super+M, power key | Power menu (log out, restart, shut down…) |

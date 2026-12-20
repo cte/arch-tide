@@ -115,11 +115,10 @@ Rectangle {
                         color: Tide.dim; elide: Text.ElideRight
                         font { family: Tide.font; pixelSize: 11; weight: Font.DemiBold }
                     }
-                    Text {
+                    Text {      // "5 min"; on hover the clock time, beside the ✕
                         id: when
-                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                        visible: !card.hovered
-                        text: card.n ? card.store.ago(card.n) : ""
+                        anchors { right: parent.right; rightMargin: card.hovered ? 28 : 0; verticalCenter: parent.verticalCenter }
+                        text: !card.n ? "" : card.hovered ? card.store.clockTime(card.n) : card.store.ago(card.n)
                         color: Tide.faint
                         font { family: Tide.font; pixelSize: 11 }
                     }

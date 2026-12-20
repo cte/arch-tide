@@ -11,7 +11,16 @@
 //   history    every notification stays until dismissed, cleared, or closed by its app,
 //              except "transient" ones, which go when their pop-up does.
 //   replacing  a notification with the same x-canonical-private-synchronous tag as an
-//              earlier one (volume, airplane mode, ...) replaces it.
+//              earlier one (volume, airplane mode, ...) replaces it. A burst from one app shows
+//              as its newest card, the rest counted in "+N more".
+//   quiet      Do not disturb, or automatically while the screen is shared (Privacy.qml);
+//              turning it off while sharing overrides that until the sharing ends.
+//   sound      the sound an app asks for (sound-file / sound-name), and a warning sound for
+//              critical ones; none for low urgency, when quiet, or with suppress-sound. Apps
+//              that play their own (Slack, browsers) don't ask, so nothing doubles up.
+//   history    capped at the newest 100 (critical ones are kept).
+//   keys       Super+Backspace dismisses the newest banner, Super+Return opens it,
+//              Super+Shift+D toggles Do not disturb (hyprland.lua, via the IPC below).
 
 import QtQuick
 import Quickshell
@@ -32,6 +41,15 @@ Scope {
         property var times: ({})
     }
     property alias dnd: persist.dnd
+    property bool sharing: false          // the screen is being shared (shell.qml, from Privacy.qml)
+    property bool autoAllowed: true       // turned off by hand during this sharing
+    onSharingChanged: autoAllowed = true
+    readonly property bool autoQuiet: sharing && autoAllowed
+    readonly property bool quiet: dnd || autoQuiet
+    function toggleQuiet() {
+        if (quiet) { dnd = false; if (sharing) autoAllowed = false; }
+        else dnd = true;
+    }
     property bool panelOpen: false        // quick settings is showing the list
     readonly property int maxPopups: 3
 
@@ -53,7 +71,7 @@ Scope {
         bodyHyperlinksSupported: true
         actionsSupported: true
         imageSupported: true
-        extraHints: ["x-canonical-private-synchronous"]
+        extraHints: ["x-canonical-private-synchronous", "sound-file", "sound-name", "suppress-sound"]
 
         onNotification: (n) => {
             const tag = n.hints["x-canonical-private-synchronous"];
@@ -65,10 +83,12 @@ Scope {
             t[n.id] = Date.now();
             notifs.times = t;
             notifs.now = Date.now();
-            n.closed.connect(() => notifs.unpop(n));
-            const loud = !notifs.dnd || n.urgency === NotificationUrgency.Critical;
+            n.closed.connect(() => { notifs.unpop(n); notifs.forget(n); });
+            const loud = !notifs.quiet || n.urgency === NotificationUrgency.Critical;
+            if (loud) notifs.chime(n);
             if (loud && !notifs.panelOpen) notifs.pop(n);
             else if (n.transient) n.expire();
+            notifs.trim();
         }
     }
 
@@ -76,15 +96,46 @@ Scope {
     IpcHandler {
         target: "notifications"
         function clear(): void { notifs.clearAll(); }
-        function dnd(): void { notifs.dnd = !notifs.dnd; }
-        function isDnd(): bool { return notifs.dnd; }        // for the bar's custom/dnd
+        function dnd(): void { notifs.toggleQuiet(); }
+        function isDnd(): bool { return notifs.quiet; }      // for the bar's custom/dnd
+        function dndReason(): string { return notifs.dnd ? "on" : notifs.autoQuiet ? "sharing" : "off"; }
+        // the newest banner: dismiss it, or open it (its default action, else its app)
+        function dismissNewest(): void { if (notifs.popups.length) notifs.popups[0].dismiss(); }
+        function activateNewest(): void { if (notifs.popups.length) notifs.activate(notifs.popups[0]); }
     }
-    // The bar shows a bell-off while Do not disturb is on (waybar/scripts/dnd.sh asks isDnd).
-    onDndChanged: Quickshell.execDetached(["pkill", "-RTMIN+10", "-x", "waybar"])
+    // The bar shows a bell-off while it's quiet (waybar/scripts/dnd.sh asks isDnd).
+    onQuietChanged: Quickshell.execDetached(["pkill", "-RTMIN+10", "-x", "waybar"])
+
+    function chime(n) {
+        const h = n.hints || {};
+        if (h["suppress-sound"] === true || h["suppress-sound"] === "true" || n.urgency === NotificationUrgency.Low) return;
+        const file = h["sound-file"], name = h["sound-name"];
+        if (file) Quickshell.execDetached(["canberra-gtk-play", "-f", String(file).replace(/^file:\/\//, "")]);
+        else if (name) Quickshell.execDetached(["canberra-gtk-play", "-i", String(name)]);
+        else if (n.urgency === NotificationUrgency.Critical) Quickshell.execDetached(["canberra-gtk-play", "-i", "dialog-warning"]);
+    }
+    function forget(n) {                  // its arrival time isn't needed once it's gone
+        if (!(n.id in times)) return;
+        const t = Object.assign({}, times); delete t[n.id]; times = t;
+    }
+    readonly property int maxHistory: 100
+    function trim() {
+        const all = server.trackedNotifications.values;     // oldest first
+        let extra = all.length - maxHistory;
+        for (const o of all.slice()) {
+            if (extra <= 0) break;
+            if (o.urgency !== NotificationUrgency.Critical) { o.dismiss(); extra--; }
+        }
+    }
+    function appKey(n) { return (n.desktopEntry || n.appName || "?").toLowerCase(); }
 
     function pop(n) {
-        const list = [n].concat(popups.filter(p => p !== n));
         const out = overflow.filter(p => p !== n);
+        // a burst from one app: its newest card stands for the rest
+        const same = p => p !== n && p.urgency !== NotificationUrgency.Critical
+                          && n.urgency !== NotificationUrgency.Critical && appKey(p) === appKey(n);
+        for (const p of popups) if (same(p)) out.push(p);
+        const list = [n].concat(popups.filter(p => p !== n && !same(p)));
         while (list.length > maxPopups) {
             // drop the oldest card that isn't critical, else the oldest
             let i = list.length - 1;
@@ -110,6 +161,13 @@ Scope {
     onPanelOpenChanged: if (panelOpen) { popups = []; overflow = []; }
 
     // ---- time and names --------------------------------------------------------------
+    function clockTime(n) {               // "3:42 PM", or "Dec 18, 3:42 PM" before today
+        const t = times[n.id];
+        if (!t) return "";
+        const d = new Date(t), time = d.toLocaleTimeString(Qt.locale(), Locale.ShortFormat);
+        return d.toDateString() === new Date().toDateString() ? time
+             : d.toLocaleDateString(Qt.locale(), "MMM d") + ", " + time;
+    }
     function ago(n) {
         const s = Math.max(0, (now - (times[n.id] || now)) / 1000);
         if (s < 60) return "now";

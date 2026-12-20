@@ -346,6 +346,10 @@ hl.bind("XF86PowerOff", hl.dsp.exec_cmd("~/.config/hypr/scripts/power-key.sh"), 
 -- The bar's two other panels, like Windows' Win+A and Win+N
 hl.bind(mainMod .. " + A", hl.dsp.event("quick\ttoggle"))    -- quick settings
 hl.bind(mainMod .. " + N", hl.dsp.event("glance\ttoggle"))   -- glance: calendar, weather, system
+-- Notifications from the keyboard: dismiss or open the newest banner, Do not disturb
+hl.bind(mainMod .. " + BACKSPACE", hl.dsp.exec_cmd("qs -c tide ipc call notifications dismissNewest"))
+hl.bind(mainMod .. " + RETURN", hl.dsp.exec_cmd("qs -c tide ipc call notifications activateNewest"))
+hl.bind(mainMod .. " + SHIFT + D", hl.dsp.exec_cmd("qs -c tide ipc call notifications dnd"))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + SPACE", menu)

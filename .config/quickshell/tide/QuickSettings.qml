@@ -670,9 +670,10 @@ Scope {
                                 onToggled: Quickshell.execDetached(["rfkill", qs.airplane ? "unblock" : "block", "all"])
                             }
                             Tile {
-                                width: parent.cell; icon: qs.notes.dnd ? "bell-off" : "bell"; title: "Do not disturb"
-                                on: qs.notes.dnd; sub: qs.notes.dnd ? "Notifications held" : "Off"
-                                onToggled: qs.notes.dnd = !qs.notes.dnd
+                                width: parent.cell; icon: qs.notes.quiet ? "bell-off" : "bell"; title: "Do not disturb"
+                                on: qs.notes.quiet
+                                sub: qs.notes.dnd ? "Notifications held" : qs.notes.autoQuiet ? "On while sharing screen" : "Off"
+                                onToggled: qs.notes.toggleQuiet()
                             }
                         }
 
@@ -774,7 +775,7 @@ Scope {
                             TextButton { anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
                                          visible: qs.notes.list.length > 0; text: "Clear all"; onClicked: qs.notes.clearAll() }
                         }
-                        Label { visible: qs.notes.list.length === 0; x: 4; text: qs.notes.dnd ? "No notifications · Do not disturb is on" : "No notifications"
+                        Label { visible: qs.notes.list.length === 0; x: 4; text: qs.notes.quiet ? "No notifications · Do not disturb is on" : "No notifications"
                                 color: Tide.faint; font.pixelSize: Tide.sizeSmall }
                         Flickable {     // notifications: the list, scrolling past ~4 cards
                             visible: qs.notes.list.length > 0
@@ -806,6 +807,15 @@ Scope {
                                                 more: !grp.open && index === 0 ? grp.modelData.items.length - 1 : 0
                                                 onMoreClicked: { const e = Object.assign({}, qs.expanded); e[grp.modelData.key] = true; qs.expanded = e; }
                                             }
+                                        }
+                                        Item {      // an expanded app: fold it back, or clear just its notifications
+                                            visible: grp.open
+                                            width: parent.width; height: 22
+                                            TextButton { x: 4; anchors.verticalCenter: parent.verticalCenter; text: "Show less"
+                                                         onClicked: { const e = Object.assign({}, qs.expanded); delete e[grp.modelData.key]; qs.expanded = e; } }
+                                            TextButton { anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
+                                                         text: "Clear " + (grp.modelData.items.length ? qs.notes.appLabel(grp.modelData.items[0]) : "")
+                                                         onClicked: { for (const n of grp.modelData.items.slice()) n.dismiss(); } }
                                         }
                                     }
                                 }
