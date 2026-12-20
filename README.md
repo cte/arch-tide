@@ -34,6 +34,7 @@ sudo pacman -S --needed - < ~/arch-tide/packages/pacman.txt
 paru -S --needed - < ~/arch-tide/packages/aur.txt
 ~/arch-tide/scripts/link.sh --force
 sudo ~/.config/tide/boot/install.sh
+sudo ~/.config/tide/system/install.sh
 ```
 
 `link.sh` replaces anything already at the linked paths (`--force`), then:
@@ -46,6 +47,8 @@ sudo ~/.config/tide/boot/install.sh
 Run it without `--force` and it only links paths that are free. `--adopt` moves this machine's own files into the repo first.
 
 `boot/install.sh` sets up the Plymouth disk-unlock splash, auto-login on tty1, and a fallback boot entry, "Arch Linux (no splash)".
+
+`system/install.sh` installs the rest that lives outside `~`: a logind drop-in so a short press of the power key opens the Tide power menu instead of shutting down.
 
 ### Other machines
 
@@ -83,4 +86,4 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Super+W / Shift+W | Random wallpaper / wallpaper gallery |
 | Super+Alt+←/→ | Previous/next wallpaper |
 | Print, Shift+Print, Super+Print | Screenshot of a region, a window, or the whole screen |
-| Super+M | Log out |
+| Super+M, power key | Power menu (log out, restart, shut down…) |

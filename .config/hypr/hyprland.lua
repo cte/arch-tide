@@ -82,10 +82,11 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("awww-daemon")              -- draws the wallpaper (with transitions)
     hl.exec_cmd("waypaper-daemon start")    -- Waypaper Engine: restores wallpaper, runs playlists
     hl.exec_cmd(host.hypridle or "hypridle")
+    hl.exec_cmd("systemctl --user start hyprpolkitagent")  -- password prompts for apps that need admin rights
     hl.exec_cmd("nm-applet --indicator")
     hl.exec_cmd("qs -c appswitch")          -- app switcher panel (~/.config/quickshell/appswitch)
     hl.exec_cmd("qs -c launcher")           -- app menu / command palette (~/.config/quickshell/launcher)
-    hl.exec_cmd("qs -c tide")               -- volume/brightness pop-up and power menu (~/.config/quickshell/tide)
+    hl.exec_cmd("qs -c tide")               -- quick settings, glance, notifications, OSD, power menu (~/.config/quickshell/tide)
     hl.exec_cmd("qs -c overview")           -- Mission Control (~/.config/quickshell/overview)
     -- Clipboard history for the palette (Super+Shift+V). cliphist skips what password
     -- managers mark as sensitive.
@@ -343,7 +344,10 @@ local mainMod = "SUPER" -- Sets "Windows" key as main modifier
 hl.bind(mainMod .. " + Q", hl.dsp.exec_cmd(terminal))
 local closeWindowBind = hl.bind(mainMod .. " + C", hl.dsp.window.close())
 -- closeWindowBind:set_enabled(false)
-hl.bind(mainMod .. " + M", hl.dsp.exec_cmd("command -v hyprshutdown >/dev/null 2>&1 && hyprshutdown || hyprctl dispatch 'hl.dsp.exit()'"))
+hl.bind(mainMod .. " + M", hl.dsp.event("power\ttoggle"))   -- the power menu (log out, restart, ...), not an instant exit
+-- The power key opens it too: logind ignores the short press (tide/system/logind-tide.conf);
+-- holding it still forces the machine off.
+hl.bind("XF86PowerOff", hl.dsp.event("power\ttoggle"))
 hl.bind(mainMod .. " + E", hl.dsp.exec_cmd(fileManager))
 hl.bind(mainMod .. " + V", hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + SPACE", menu)
@@ -360,6 +364,10 @@ hl.bind(mainMod .. " + left",  hl.dsp.focus({ direction = "left" }))
 hl.bind(mainMod .. " + right", hl.dsp.focus({ direction = "right" }))
 hl.bind(mainMod .. " + up",    hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + down",  hl.dsp.focus({ direction = "down" }))
+-- ...and with Shift, move the window that way
+for _, dir in ipairs({ "left", "right", "up", "down" }) do
+    hl.bind(mainMod .. " + SHIFT + " .. dir, hl.dsp.window.move({ direction = dir }))
+end
 
 -- Vim-style: SUPER + H/J/K/L to focus, SUPER + SHIFT + H/J/K/L to move the window
 local vimDirs = { H = "left", J = "down", K = "up", L = "right" }
@@ -424,8 +432,8 @@ hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 -- Laptop multimedia keys for volume and LCD brightness
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),      { locked = true, repeating = true })
-hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),     { locked = true, repeating = true })
-hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),   { locked = true, repeating = true })
+hl.bind("XF86AudioMute",        hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),     { locked = true })   -- no repeat: holding it would flip mute on and off
+hl.bind("XF86AudioMicMute",     hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),   { locked = true })
 -- Brightness: change it, then tell the Tide pop-up (~/.config/quickshell/tide/Osd.qml) to show it.
 -- (Volume needs no event: the pop-up follows PipeWire directly.)
 local function brightness(step)
