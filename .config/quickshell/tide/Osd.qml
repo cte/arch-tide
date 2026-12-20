@@ -3,6 +3,7 @@
 // when muted). Not top right: notifications live there, and the pill would cover the newest.
 //   Volume and mute:  follows PipeWire's default output (any change, from keys or the bar).
 //   Microphone mute:  follows the default input's mute.
+//   Output device:    names the new default output when it changes (headphones, Bluetooth).
 //   Brightness:       Hyprland's brightness keys send an "osd\tbrightness" custom event
 //                     after changing it; this reads the level back with brightnessctl.
 
@@ -21,7 +22,8 @@ Scope {
     readonly property int pillHeight: 44
     readonly property int topGap: 8           // below the bar, like notifications
 
-    property string kind: "volume"            // volume | brightness | mic
+    property string kind: "volume"            // volume | brightness | mic | output
+    property string label: ""                 // the output's name
     property real   level: 0                  // 0..1
     property bool   muted: false
     property bool   shown: false
@@ -46,6 +48,12 @@ Scope {
         target: osd.sink ? osd.sink.audio : null
         function onVolumeChanged() { osd.show("volume", osd.sink.audio.volume, osd.sink.audio.muted); }
         function onMutedChanged()  { osd.show("volume", osd.sink.audio.volume, osd.sink.audio.muted); }
+    }
+    // A new default output: say which, so "why is there no sound" answers itself
+    property var lastSink: null
+    onSinkChanged: {
+        if (sink && lastSink && sink !== lastSink) { label = sink.description || sink.nickname || sink.name; show("output", 1, false); }
+        lastSink = sink;
     }
     Connections {
         target: osd.source ? osd.source.audio : null
@@ -76,6 +84,7 @@ Scope {
 
     function glyph() {
         if (kind === "mic") return muted ? 0xE119 : 0xE118;
+        if (kind === "output") return /bluez|headphone|headset/i.test(osd.sink ? osd.sink.name + osd.label : osd.label) ? 0xE0F1 : 0xE166;
         if (kind === "brightness") return level < 0.34 ? 0xE299 : level < 0.67 ? 0xE2B1 : 0xE178;
         if (muted || level === 0) return 0xE1AC;
         return level < 0.34 ? 0xE1A9 : level < 0.67 ? 0xE1AA : 0xE1AB;
@@ -120,7 +129,7 @@ Scope {
             // Level bar (the mic just shows on/off, so it gets a label instead)
             Rectangle {
                 id: track
-                visible: osd.kind !== "mic"
+                visible: osd.kind !== "mic" && osd.kind !== "output"
                 anchors { left: icon.right; leftMargin: 14; right: value.left; rightMargin: 12; verticalCenter: parent.verticalCenter }
                 height: 6
                 radius: 3
@@ -136,7 +145,7 @@ Scope {
             }
             Item {
                 id: value
-                visible: osd.kind !== "mic"
+                visible: osd.kind !== "mic" && osd.kind !== "output"
                 anchors { right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
                 width: Math.max(30, valueText.implicitWidth)          // room for "100"
                 height: valueText.implicitHeight
@@ -149,9 +158,10 @@ Scope {
                 }
             }
             Text {
-                visible: osd.kind === "mic"
-                anchors { left: icon.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
-                text: osd.muted ? "Microphone off" : "Microphone on"
+                visible: osd.kind === "mic" || osd.kind === "output"
+                anchors { left: icon.right; leftMargin: 14; right: parent.right; rightMargin: 18; verticalCenter: parent.verticalCenter }
+                elide: Text.ElideRight
+                text: osd.kind === "output" ? osd.label : osd.muted ? "Microphone off" : "Microphone on"
                 color: osd.muted ? Tide.soft : Tide.fg
                 font { family: Tide.font; pixelSize: Tide.size; weight: Font.Medium }
             }

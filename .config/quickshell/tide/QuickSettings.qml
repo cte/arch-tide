@@ -5,7 +5,8 @@
 //   header      battery, then lock / sleep / power menu
 //   tiles       Wi-Fi, Bluetooth, stay awake, power mode, airplane mode, do not disturb;
 //               a tile's chevron opens its list (networks, devices, power modes)
-//   sliders     volume (its chevron picks the output) and brightness
+//   sliders     volume (its chevron opens Sound: output device, microphone level, mute
+//               and input device) and brightness
 //   now playing any MPRIS player (Spotify, browsers, ...), when one is around
 //   notifications  the list from Notifications.qml, newest first, grouped by app
 //
@@ -46,7 +47,7 @@ Scope {
         "pause": 0xE12E, "music": 0xE122, "battery": 0xE053, "battery-low": 0xE056, "battery-medium": 0xE057,
         "battery-full": 0xE055, "battery-charging": 0xE054, "plug-zap": 0xE45C, "headphones": 0xE0F1,
         "speaker": 0xE166, "settings": 0xE154, "mouse": 0xE28E, "keyboard": 0xE284, "smartphone": 0xE163,
-        "laptop": 0xE1CD, "gamepad-2": 0xE0DF })
+        "laptop": 0xE1CD, "gamepad-2": 0xE0DF, "mic": 0xE118, "mic-off": 0xE119 })
     function glyph(name) { return String.fromCodePoint(ic[name] || ic["settings"]); }
 
     function toggle() {
@@ -240,10 +241,15 @@ Scope {
     // ---- volume and output -----------------------------------------------------------
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var sinks: Pipewire.nodes.values.filter(n => n.isSink && !n.isStream && n.audio)
-    PwObjectTracker { objects: [qs.sink].concat(qs.sinks) }
+    PwObjectTracker { objects: [qs.sink, qs.source].concat(qs.sinks, qs.sources) }
     readonly property real volume: sink && sink.audio ? sink.audio.volume : 0
     readonly property bool muted: sink && sink.audio ? sink.audio.muted : false
     function sinkName(n) { return n.description || n.nickname || n.name; }
+    // Microphone: the default input, and every input device (a sink's monitor isn't a node)
+    readonly property var source: Pipewire.defaultAudioSource
+    readonly property var sources: Pipewire.nodes.values.filter(n => !n.isSink && !n.isStream && n.audio)
+    readonly property real micLevel: source && source.audio ? source.audio.volume : 0
+    readonly property bool micMuted: source && source.audio ? source.audio.muted : false
     readonly property string volumeGlyph: muted || volume === 0 ? "volume-x"
         : volume < 0.34 ? "volume" : volume < 0.67 ? "volume-1" : "volume-2"
 
@@ -867,7 +873,9 @@ Scope {
                     Column {
                         width: parent.width; spacing: 4
                         visible: qs.page === "sound"
-                        PageHead { title: "Sound output" }
+                        PageHead { title: "Sound" }
+                        Label { x: 10; height: 24; verticalAlignment: Text.AlignVCenter; text: "OUTPUT"; color: Tide.dim
+                                font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.6 }
                         Repeater {
                             model: qs.sinks
                             delegate: Row2 {
@@ -878,6 +886,29 @@ Scope {
                                 active: qs.sink === modelData
                                 trailing: qs.sink === modelData ? "check" : ""
                                 onClicked: Pipewire.preferredDefaultAudioSink = modelData
+                            }
+                        }
+                        Divider { visible: qs.sources.length > 0 }
+                        Label { visible: qs.sources.length > 0; x: 10; height: 24; verticalAlignment: Text.AlignVCenter
+                                text: "MICROPHONE"; color: Tide.dim; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.6 }
+                        Slider {     // input level; its icon (or Space) mutes the microphone
+                            visible: qs.source !== null
+                            x: 10; width: parent.width - 20
+                            icon: qs.micMuted ? "mic-off" : "mic"; value: qs.micLevel; dim: qs.micMuted
+                            onMoved: (v) => { if (qs.source && qs.source.audio) { qs.source.audio.volume = v; if (v > 0) qs.source.audio.muted = false; } }
+                            onIconClicked: if (qs.source && qs.source.audio) qs.source.audio.muted = !qs.source.audio.muted
+                        }
+                        Item { width: 1; height: 4 }
+                        Repeater {
+                            model: qs.sources.length > 1 ? qs.sources : []    // a picker only when there's a choice
+                            delegate: Row2 {
+                                required property var modelData
+                                width: parent.width
+                                icon: (modelData.name || "").includes("bluez") ? "headphones" : "mic"
+                                title: qs.sinkName(modelData)
+                                active: qs.source === modelData
+                                trailing: qs.source === modelData ? "check" : ""
+                                onClicked: Pipewire.preferredDefaultAudioSource = modelData
                             }
                         }
                     }
