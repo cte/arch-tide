@@ -28,6 +28,7 @@
     // disturb, Stay awake, airplane mode, no network, muted), left of the CPU/memory graphs.
     // A power mode other than balanced shows beside the battery, in the controls block.
     "modules-right": [
+        "custom/nowplaying",
         "custom/recording",
         "group/alerts",
         "image#load",
@@ -126,6 +127,17 @@
         "interval": "once",
         "signal": 11,
         "on-click": "~/.config/waybar/scripts/quick-settings.sh"
+    },
+
+    // What's playing (Spotify, or any player with a track): the title while it plays, the icon
+    // alone while paused, hidden otherwise. Click: quick settings, which has the controls;
+    // middle-click: play/pause. See scripts/nowplaying.py.
+    "custom/nowplaying": {
+        "exec": "~/.config/waybar/scripts/nowplaying.py",
+        "return-type": "json",
+        "restart-interval": 10,
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh",
+        "on-click-middle": "~/.config/waybar/scripts/nowplaying.py toggle"
     },
 
     // Screen recording (Super+Shift+R): a red dot while recording; click it to stop and save

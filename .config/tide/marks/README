@@ -7,4 +7,6 @@ CC0; the logos remain their owners' trademarks). Slack, Supersonic (bolt), Waypa
 Material Design Icons glyphs in Nerd Fonts; Yazi is a duck (its mascot), from the same set. Wispr Flow: the white mark from its own app icon.
 Moonlight: its own app icon (the spoked disc), redrawn in white.
 Visual Studio Code (com.microsoft.VSCode): the Material Design Icons glyph in Nerd Fonts (U+F0A1E).
+Spotify (window class Spotify; spotify-launcher, its desktop entry and icon, links to it): the
+Font Awesome brands glyph in Nerd Fonts (U+F1BC).
 To add an app: drop <window class>.svg (white fill) or .png (white on transparent) in here.

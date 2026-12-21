@@ -8,7 +8,8 @@
 //               to stay awake: until turned off, or 30 min to 4 h, which then turns itself off)
 //   sliders     volume (its chevron opens Sound: output device, microphone level, mute
 //               and input device) and brightness
-//   now playing any MPRIS player (Spotify, browsers, ...), when one is around
+//   now playing any MPRIS player (Spotify, browsers, ...), when one is around; click the cover
+//               or title to bring the player forward
 //   notifications  the list from Notifications.qml, newest first, grouped by app
 //
 // Escape (or a click outside) closes it; on a list page Escape goes back first.
@@ -417,6 +418,16 @@ Scope {
         running: qs.open && qs.player !== null && qs.player.isPlaying
         interval: 1000; repeat: true
         onTriggered: qs.player.positionChanged()
+    }
+    // The cover or title: bring the player's window forward (Spotify can't raise itself, so
+    // find its window by the app's name, which is its window class)
+    function showPlayer() {
+        const p = player;
+        if (!p) return;
+        close();
+        if (p.canRaise) p.raise();
+        const cls = (p.desktopEntry || p.identity || "").replace(/[^A-Za-z0-9_.-]/g, "");
+        if (cls) Quickshell.execDetached(["hyprctl", "dispatch", 'hl.dsp.focus({ window = "class:(?i)^' + cls + '$" })']);
     }
     function clock(s) {
         s = Math.max(0, Math.floor(s));
@@ -830,12 +841,14 @@ Scope {
                                     Glyph { anchors.centerIn: parent; name: "music"; font.pixelSize: 22; color: Tide.soft; visible: cover.status !== Image.Ready }
                                     Image { id: cover; anchors.fill: parent; source: qs.player ? qs.player.trackArtUrl : ""
                                             fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize { width: 128; height: 128 } }
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: qs.showPlayer() }
                                 }
                                 Column {
                                     anchors { left: art.right; leftMargin: 12; right: parent.right; verticalCenter: parent.verticalCenter }
                                     spacing: 1
                                     Label { width: parent.width; text: qs.player ? qs.player.trackTitle : ""
-                                            font.weight: Font.DemiBold; font.pixelSize: Tide.sizeTitle }
+                                            font.weight: Font.DemiBold; font.pixelSize: Tide.sizeTitle
+                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: qs.showPlayer() } }
                                     Label { width: parent.width; color: Tide.dim; font.pixelSize: Tide.sizeSmall
                                             text: qs.player ? [qs.player.trackArtist, qs.player.identity].filter(x => x).join(" · ") : "" }
                                     Item {

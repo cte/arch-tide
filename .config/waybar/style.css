@@ -108,6 +108,10 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #power-profiles-daemon.balanced { padding: 0; margin: 0; }
 #custom-dnd { color: @accent; }
 #custom-recording { color: @crit; font-size: 16px; padding: 0 9px; }
+/* Now playing: quiet text, brighter on hover; paused, just a dim icon */
+#custom-nowplaying { color: @fg-dim; }
+#custom-nowplaying:hover { background: @hover; color: @fg; }
+#custom-nowplaying.paused { color: alpha(@fg, 0.38); }
 #custom-recording:hover { background: @hover; }        /* shown only while Do not disturb is on */
 #custom-awake.on { color: @accent; }
 #network.disconnected { color: @crit; }

@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Waybar: what's playing (Spotify, or any MPRIS player with a track), left of the alert icons.
+
+    (music) Song title       playing: the title, cut to 24 letters
+    (music)                  paused: the icon alone, dimmer (class "paused"), so a paused
+                             player left open doesn't take room all day; browsers only show
+                             while they play (a paused video tab would otherwise stay all day)
+                             nothing with a track: hidden
+
+Players without a title are skipped: a browser tab that once played something lingers as an
+untitled player. One that's playing wins, as on quick settings' now-playing card (quickshell/
+tide/QuickSettings.qml). Event-driven through libplayerctl, so it costs nothing
+while idle. Hover for the title, artist and album.
+
+    nowplaying.py          run continuously as a custom module (return-type json)
+    nowplaying.py toggle   middle-click: play or pause the player shown
+Click opens quick settings, which has the controls.
+"""
+import html
+import json
+import os
+import signal
+import subprocess
+import sys
+
+try:
+    import gi
+    gi.require_version("Playerctl", "2.0")
+    from gi.repository import GLib, Playerctl
+except (ImportError, ValueError):
+    # No playerctl or python-gobject (packages/pacman.txt): stay hidden instead of failing and
+    # being restarted every few seconds
+    if sys.argv[1:] != ["toggle"]:
+        print(json.dumps({"text": ""}), flush=True)
+        signal.pause()
+    sys.exit(0)
+
+ICON = ""                 # Lucide: music
+TITLE_MAX = 24
+BROWSERS = ("chromium", "chrome", "firefox", "brave", "vivaldi", "edge", "opera", "zen")
+SHOWN = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "tide-nowplaying.txt")
+
+
+def field(get):
+    try:
+        return (get() or "").strip()
+    except GLib.Error:
+        return ""
+
+
+def pick(players):
+    titled = [p for p in players if field(p.get_title)]
+    for p in titled:
+        if p.props.playback_status == Playerctl.PlaybackStatus.PLAYING:
+            return p
+    paused = [p for p in titled if p.props.playback_status == Playerctl.PlaybackStatus.PAUSED
+              and not p.props.player_name.lower().startswith(BROWSERS)]
+    return paused[0] if paused else None
+
+
+def render(players):
+    p = pick(players)
+    with open(SHOWN, "w", encoding="utf-8") as f:
+        f.write(p.props.player_name if p else "")
+    if not p:
+        return {"text": ""}
+    playing = p.props.playback_status == Playerctl.PlaybackStatus.PLAYING
+    title, artist, album = field(p.get_title), field(p.get_artist), field(p.get_album)
+    short = title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip() + "…"
+    # Only the icon in Lucide: it has blank glyphs for some letters, so text can't fall back
+    icon = f"<span font_family='lucide'>{ICON}</span>"
+    tip = "\n".join(x for x in [html.escape(title), html.escape("  ·  ".join(x for x in [artist, album] if x))] if x)
+    tip += "\n" + ("Playing" if playing else "Paused") + f" in {html.escape(p.props.player_name.title())}"
+    tip += "\nClick for controls  ·  middle-click to " + ("pause" if playing else "play")
+    return {"text": f"{icon}  {html.escape(short)}" if playing else icon,
+            "class": "playing" if playing else "paused", "tooltip": tip}
+
+
+def main():
+    manager = Playerctl.PlayerManager()
+    last = None
+
+    def update(*_):
+        nonlocal last
+        out = json.dumps(render(manager.props.players))
+        if out != last:
+            print(out, flush=True)
+            last = out
+
+    def manage(name):
+        p = Playerctl.Player.new_from_name(name)
+        for signal in ("playback-status", "metadata"):
+            p.connect(signal, update)
+        manager.manage_player(p)
+
+    manager.connect("name-appeared", lambda _m, name: (manage(name), update()))
+    manager.connect("player-vanished", update)
+    for name in manager.props.player_names:
+        manage(name)
+    update()
+    GLib.MainLoop().run()
+
+
+def toggle():
+    try:
+        with open(SHOWN, encoding="utf-8") as f:
+            name = f.read().strip()
+    except OSError:
+        name = ""
+    subprocess.run(["playerctl", "-p", name, "play-pause"] if name else ["playerctl", "play-pause"])
+
+
+if __name__ == "__main__":
+    try:
+        toggle() if sys.argv[1:] == ["toggle"] else main()
+    except (BrokenPipeError, KeyboardInterrupt):
+        sys.exit(0)

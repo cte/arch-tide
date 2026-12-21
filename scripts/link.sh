@@ -30,6 +30,7 @@ FILES=(
   .zshrc
   .config/gtk-3.0/settings.ini
   .config/gtk-4.0/settings.ini
+  .config/spotify-launcher.conf
   .config/systemd/user/dropbox.service.d/override.conf
   .local/share/applications/chatgpt.desktop
   .local/share/applications/yazi-ghostty.desktop

@@ -61,10 +61,12 @@ otf-geist-mono-nerd
 otf-monaspace-nerd
 pipewire
 pipewire-pulse
+playerctl
 plymouth
 poppler
 power-profiles-daemon
 python
+python-gobject
 python-icalendar
 python-recurring-ical-events
 qt5-wayland
@@ -74,6 +76,7 @@ resvg
 ripgrep
 satty
 slurp
+spotify-launcher
 starship
 sudo
 tailscale

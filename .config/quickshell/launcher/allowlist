@@ -12,6 +12,7 @@ google-chrome.desktop                   # Google Chrome
 com.moonlight_stream.Moonlight.desktop  # Moonlight (remote desktop: vega over Sunshine)
 org.neovim.nvim.desktop                 # Neovim
 slack.desktop                           # Slack
+spotify-launcher.desktop                # Spotify (spotify-launcher keeps it installed and updated)
 # thunar.desktop                        # Thunar File Manager (uninstalled; Yazi replaces it)
 waypaper-engine.desktop                 # Waypaper Engine
 yazi-ghostty.desktop                    # Yazi in Ghostty (own entry in ~/.local/share/applications)
