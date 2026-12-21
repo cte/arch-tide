@@ -61,7 +61,7 @@ The calendar panel's Today list and the bar's meeting countdown read Google Cale
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), create a project (say "Tide").
 2. APIs & Services, Library: turn on the **Google Calendar API**.
-3. Google Auth Platform: get started with an app name and your email. Audience: **Internal** for a Google Workspace account whose organization owns the project, otherwise **External** with yourself as a test user. An External app left in Testing signs you out every 7 days. "Publish app" stops that; Google then warns at sign-in that the app isn't verified (it's yours: Advanced, continue).
+3. Google Auth Platform: get started with an app name and your email. Audience: **Internal** for a Google Workspace account whose organization owns the project, otherwise **External** with yourself as a test user. An External app left in Testing signs you out every 7 days. To publish it, fill in Branding first: homepage `https://github.com/cte/arch-tide`, privacy policy `https://github.com/cte/arch-tide/blob/main/PRIVACY.md` ([PRIVACY.md](PRIVACY.md)), and `github.com` under authorized domains. Then "Publish app" on Audience, and sign in again. Google warns at sign-in that the app isn't verified (it's yours: Advanced, continue).
 4. Clients, Create client: type **Desktop app**. Download its JSON.
 
 Then on each machine:
