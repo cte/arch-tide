@@ -176,7 +176,12 @@ Scope {
         if (e.tentative) parts.push("Maybe");
         return parts.join("  ·  ");
     }
-    function openUrl(url) { Quickshell.execDetached(["xdg-open", url]); close(); }
+    // Links open through the bar's meeting script: Zoom calls in the Zoom app, the rest in the
+    // browser, which it brings into view (it may be on another workspace)
+    function openUrl(url) {
+        Quickshell.execDetached([Quickshell.env("HOME") + "/.config/waybar/scripts/meeting.py", "open", url]);
+        close();
+    }
     // Google account: sign in or switch (gcal.py login: Google asks which account), sign out
     property bool acctMenu: false
     function signIn() { Quickshell.execDetached([Quickshell.shellDir + "/gcal.py", "login"]); close(); }

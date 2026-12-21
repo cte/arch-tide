@@ -42,8 +42,11 @@ tooltip label { color: @fg; padding: 10px 14px; }
 }
 
 #custom-power { color: @fg-dim; font-size: 16px; }
-/* Clock and graphs: each its own hover wash, since each opens its own panel */
-#custom-clock:hover, #image.load:hover { background: @hover; }
+/* Clock and graphs: each its own hover wash, since each opens its own panel. The clock is a
+   group of one (config.jsonc), its padding on the text inside, so the wash fills the block. */
+#clock { padding: 0; }
+#custom-clock { padding: 0 10px; }
+#clock:hover, #image.load:hover { background: @hover; }
 /* Next meeting: ring and title as one block (group/meeting). Dim until 5 minutes before,
    then the accent; brighter while it's on. The ring's colours are drawn by meeting.py. */
 #meeting { padding: 0 2px 0 8px; margin-right: 4px; }

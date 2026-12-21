@@ -33,6 +33,7 @@ import sys
 import time
 import zlib
 from datetime import datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
 
 AGENDA = os.path.expanduser("~/.config/quickshell/tide/agenda.py")
 GLANCE = os.path.expanduser("~/.config/waybar/scripts/glance.sh")
@@ -187,14 +188,85 @@ def render(events, now):
     return {"text": text, "tooltip": html.escape(tip), "class": mode}
 
 
+def zoom_app(url):
+    """A Zoom meeting link as zoommtg://, for the Zoom app, if it's installed; else None."""
+    u = urlsplit(url)
+    parts = u.path.strip("/").split("/")
+    if not u.hostname or not u.hostname.endswith("zoom.us") or len(parts) != 2 or parts[0] != "j":
+        return None
+    if not handler("x-scheme-handler/zoommtg"):
+        return None
+    q = f"action=join&confno={parts[1]}"
+    pwd = parse_qs(u.query).get("pwd")
+    return f"zoommtg://zoom.us/join?{q}&pwd={pwd[0]}" if pwd else f"zoommtg://zoom.us/join?{q}"
+
+
+def handler(mime):
+    r = subprocess.run(["xdg-mime", "query", "default", mime], capture_output=True, text=True)
+    return r.stdout.strip()
+
+
+def browser_class():
+    """The window class of the default browser (StartupWMClass, else the .desktop name)."""
+    desktop = handler("x-scheme-handler/https")
+    for d in (os.path.expanduser("~/.local/share/applications"), "/usr/share/applications"):
+        path = os.path.join(d, desktop)
+        if desktop and os.path.exists(path):
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if line.startswith("StartupWMClass="):
+                        return line.split("=", 1)[1].strip().lower()
+            break
+    return desktop.removesuffix(".desktop").lower()
+
+
+def show_browser(cls, before):
+    """The browser opens the link in its last window, maybe on another workspace: go there,
+    as macOS does. Waits up to 4 s for that window's title to change (the call's page)."""
+    for _ in range(20):
+        time.sleep(0.2)
+        try:
+            wins = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True).stdout)
+        except ValueError:
+            return
+        ours = sorted((w for w in wins if w.get("class", "").lower() == cls), key=lambda w: w["focusHistoryID"])
+        changed = [w for w in ours if before.get(w["address"]) != w["title"]]
+        if changed or (ours and _ == 19):
+            w = (changed or ours)[0]
+            subprocess.run(["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "address:{w["address"]}" }})'],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+
+
 def join():
+    """Click: open the call; without a call link, open the calendar panel."""
     events = load() or []
     e, _ = pick(events, time.time() * 1000)
     if e and e.get("video"):
-        subprocess.Popen(["xdg-open", e["video"]], start_new_session=True,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        open_link(e["video"])
     else:
         subprocess.Popen([GLANCE], start_new_session=True)
+
+
+def open_link(url):
+    """Open a link and bring it into view: Zoom meetings in the Zoom app when it's installed,
+    anything else in the browser, switching to the browser's window if it was elsewhere.
+    Also `meeting.py open URL`, which the calendar panel uses for its links."""
+    app = zoom_app(url)
+    if app:
+        subprocess.Popen(["xdg-open", app], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return
+    cls = browser_class()
+    try:
+        wins = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True).stdout)
+    except ValueError:
+        wins = []
+    before = {w["address"]: w["title"] for w in wins if w.get("class", "").lower() == cls}
+    subprocess.Popen(["xdg-open", url], start_new_session=True,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if before:                      # a new browser window opens where you are anyway
+        show_browser(cls, before)
 
 
 def main():
@@ -214,6 +286,11 @@ def main():
 
 if __name__ == "__main__":
     try:
-        join() if sys.argv[1:] == ["join"] else main()
+        if sys.argv[1:] == ["join"]:
+            join()
+        elif sys.argv[1:2] == ["open"] and len(sys.argv) == 3:
+            open_link(sys.argv[2])
+        else:
+            main()
     except (BrokenPipeError, KeyboardInterrupt):
         sys.exit(0)

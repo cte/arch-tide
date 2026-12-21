@@ -20,7 +20,7 @@
         "group/apps"
     ],
     "modules-center": [
-        "custom/clock",
+        "group/clock",
         "group/meeting"
     ],
     // Like macOS's menu bar: no row of system icons. Battery and the quick-settings glyph
@@ -69,6 +69,12 @@
         // Always show 1-5, so an empty workspace keeps its place instead of vanishing
         // (Hyprland deletes empty workspaces you're not on). 6-10 appear when used.
         "persistent-workspaces": { "*": 5 }
+    },
+    // A group of one, like power's: Waybar marks a group as hovered itself, so the wash
+    // covers the whole block every time (on a lone module it can reach only the text).
+    "group/clock": {
+        "orientation": "horizontal",
+        "modules": [ "custom/clock" ]
     },
     // Clock text comes from a script: Waybar's own clock can't drop the leading zero
     // ("01:51"). Click: the calendar panel (calendar, weather, today's events).
