@@ -15,7 +15,6 @@
     // the same layout, so keep it in step when moving them.
     "modules-left": [
         "hyprland/workspaces",
-        "custom/dot#apps",
         "group/apps"
     ],
     "modules-center": [
@@ -58,8 +57,6 @@
         "on-scroll-up": "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+",
         "on-scroll-down": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
     },
-    // A dot between the workspaces and the app tray (drawn in style.css)
-    "custom/dot#apps":  { "format": " ", "tooltip": false },
     "hyprland/workspaces": {
         "on-click": "activate",
         "sort-by-number": true,

@@ -126,16 +126,6 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #battery.warning:not(.charging) { color: @warn; }
 #battery.critical:not(.charging) { color: @fg; background: alpha(@crit, 0.55); }
 
-/* The dot between the workspaces and the app tray: 3px across, with room on both
-   sides so a hover wash never crowds them. A gradient, so the dot sits exactly on the
-   icons' centre line at any scale. */
-#custom-dot {
-    min-width: 4px;   /* plus the 10px each side every right-hand module has */
-    padding: 0;
-    font-size: 0;
-    background-image: radial-gradient(circle 2px at center, alpha(@fg, 0.38) 1.2px, alpha(@fg, 0) 1.9px);
-}
-
 /* App drawer: a quiet trigger icon; hovering slides the tray out to its right and the group
    shares one wash */
 #apps { padding: 0 8px 0 8px; }
