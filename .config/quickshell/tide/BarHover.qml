@@ -1,9 +1,10 @@
 // Hover to switch between the bar's panels, as with macOS's menus: while quick settings,
-// glance or the power menu is open, moving the pointer onto another of those blocks in the
+// a glance page or the power menu is open, moving the pointer onto another of those blocks in the
 // bar opens its panel instead. Waybar reports no hover, so while a panel is open a clear
-// strip over the bar watches the three blocks (everything between them still reaches
+// strip over the bar watches the four blocks (everything between them still reaches
 // Waybar: workspaces, the app tray). Clicking the open panel's block closes it, as before.
-//   Spans, measured on this bar (40 px tall): the clock block is the centre ±115 px; power,
+//   Spans, measured on this bar (40 px tall): the clock and graphs are the centre ±115 px,
+//   the clock up to centre +42 (its text's width moves that by a few px); power,
 //   the last 46 px; the controls block ends 70 px from the right edge and takes about 31 px
 //   per icon, counted from the optional icons showing (shell.qml passes the count).
 //   While a panel is open, scrolling over the volume icon doesn't reach Waybar; the panel
@@ -21,17 +22,17 @@ Scope {
     required property var power
     property int controlIcons: 7
     readonly property int barHeight: 40
-    readonly property string current: quick.open ? "quick" : glance.open ? "glance" : power.open ? "power" : ""
+    readonly property string current: quick.open ? "quick" : glance.open ? glance.page : power.open ? "power" : ""
 
     function pick(which) {
         if (which === current) return;
         if (which === "quick") quick.toggle();
-        else if (which === "glance") glance.toggle();
+        else if (which === "calendar" || which === "system") glance.toggle(which);
         else power.toggle(true);
     }
     function closeCurrent() {
         if (current === "quick") quick.close();
-        else if (current === "glance") glance.close();
+        else if (current === "calendar" || current === "system") glance.close();
         else if (current === "power") power.open = false;
     }
 
@@ -47,12 +48,13 @@ Scope {
         implicitHeight: bh.barHeight
         exclusionMode: ExclusionMode.Ignore                 // over the bar, not below it
         color: "transparent"
-        mask: Region { Region { item: zGlance } Region { item: zQuick } Region { item: zPower } }
+        mask: Region { Region { item: zClock } Region { item: zGraphs } Region { item: zQuick } Region { item: zPower } }
         WlrLayershell.namespace: "tide-barhover"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-        Zone { id: zGlance; name: "glance"; x: strip.width / 2 - 115; width: 230 }
+        Zone { id: zClock;  name: "calendar"; x: strip.width / 2 - 115; width: 157 }
+        Zone { id: zGraphs; name: "system";   x: strip.width / 2 + 42; width: 73 }
         Zone { id: zQuick;  name: "quick";  x: strip.width - 70 - width; width: bh.controlIcons * 31 + 4 }
         Zone { id: zPower;  name: "power";  x: strip.width - 46; width: 46 }
     }

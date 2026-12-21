@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""The glance panel's "Next up": upcoming events from your iCal calendars.
+"""Events for the glance panel's Today list and the bar's meeting countdown
+(waybar/scripts/meeting.py): from Google Calendar's API (gcal.py, once set up) and from
+iCal calendars.
 
-Calendars are listed in ~/.local/share/tide/calendars, outside the repo, since a calendar's
+iCal calendars are listed in ~/.local/share/tide/calendars, outside the repo, since a calendar's
 iCal link is a secret. One per line: an https:// (or webcal://) link, or a path to an .ics
 file; a name after the link is optional. Lines starting with # are skipped.
 
@@ -10,8 +12,13 @@ file; a name after the link is optional. Lines starting with # are skipped.
     ~/Documents/holidays.ics
 
 Links are fetched at most every 15 minutes (cached in ~/.cache/tide/calendars/); a failed
-fetch keeps the last copy. Prints JSON: { configured, events: [{ title, start, end (ms),
-allDay, location, calendar }], errors: [...] } for the next 35 days, soonest first.
+fetch keeps the last copy. Prints JSON, from the start of today through the next 35 days,
+soonest first, events already over today included:
+    { configured, google: "off" | "signin" | "ok",
+      events: [{ title, start, end (ms), allDay, location, calendar,
+                 video (a call's link), link (the event in Google Calendar),
+                 tentative (not accepted yet), meeting (timed and busy) }],
+      errors: [...] }
 """
 import datetime as dt
 import hashlib
@@ -20,6 +27,8 @@ import os
 import sys
 import time
 import urllib.request
+
+import gcal
 
 LIST = os.path.expanduser("~/.local/share/tide/calendars")
 CACHE = os.path.expanduser("~/.cache/tide/calendars")
@@ -76,16 +85,28 @@ def ms(value, end=False):
 
 
 def main():
-    src = sources()
-    if src is None:
-        print(json.dumps({"configured": False, "events": [], "errors": []}))
+    src = sources() or []
+    google = gcal.status()
+    if not src and google == "off":
+        print(json.dumps({"configured": False, "google": google, "events": [], "errors": []}))
         return
-    import icalendar
-    import recurring_ical_events
 
-    now = dt.datetime.now().astimezone()
-    start, stop = now - dt.timedelta(days=1), now + dt.timedelta(days=DAYS)
+    # Whole days, so the Google cache covers the same range for every caller all day
+    start = dt.datetime.combine(dt.date.today(), dt.time()).astimezone()
+    stop = start + dt.timedelta(days=DAYS + 1)
+    start_ms = int(start.timestamp() * 1000)
     events, errors = [], []
+    if google != "off":
+        try:
+            got, err = gcal.events(start_ms, int(stop.timestamp() * 1000))
+            events += got
+            if err:
+                errors.append(err)
+        except gcal.SignIn:
+            google = "signin"
+    if src:
+        import icalendar
+        import recurring_ical_events
     for where, name in src:
         try:
             cal = icalendar.Calendar.from_ical(read(where))
@@ -98,15 +119,19 @@ def main():
                 all_day = not isinstance(s, dt.datetime)
                 s_ms = ms(s)
                 e_ms = ms(e) if e is not None else s_ms + (86400000 if all_day else 0)
-                if e_ms <= now.timestamp() * 1000:
-                    continue                    # already over
+                if e_ms <= start_ms:
+                    continue                    # over before today
+                loc = str(ev.get("LOCATION", ""))
                 events.append({"title": str(ev.get("SUMMARY", "")) or "Busy",
                                "start": s_ms, "end": e_ms, "allDay": all_day,
-                               "location": str(ev.get("LOCATION", "")), "calendar": label})
+                               "location": loc, "calendar": label,
+                               "video": gcal.video_link(loc, str(ev.get("DESCRIPTION", ""))),
+                               "link": "", "tentative": False,
+                               "meeting": not all_day and str(ev.get("TRANSP", "")).upper() != "TRANSPARENT"})
         except Exception as ex:
             errors.append("%s: %s" % (name or os.path.basename(where.split("?")[0]), ex))
     events.sort(key=lambda e: (e["start"], not e["allDay"]))
-    print(json.dumps({"configured": True, "events": events[:300], "errors": errors}))
+    print(json.dumps({"configured": True, "google": google, "events": events[:400], "errors": errors}))
 
 
 if __name__ == "__main__":

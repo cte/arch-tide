@@ -11,7 +11,7 @@ The repo mirrors the home folder. Real paths such as `~/.config/hypr` are symlin
 | `.config/tide/` | **Start here.** `tide.toml` holds the design tokens (colours, glass, fonts, cursor, motion) and a few settings: accessibility (reduce motion, larger text, high contrast), the clock (12/24-hour, seconds) and click-to-focus. `apply.py` writes them into `gen/`, one file per app. `marks/` holds the white app marks used for notification icons. `boot/` holds the boot splash. |
 | `.config/hypr/` | Hyprland (Lua config), the app-switcher logic (`appswitch.lua`), hyprlock and hypridle, and the wallpaper keys |
 | `.config/quickshell/` | Quickshell panels: `appswitch` (Cmd+Tab style switcher), `launcher` (command palette with an app allowlist, and clipboard history from `cliphist`), `overview` (Mission Control: the workspace's windows spread out on glass cards, under miniatures of every workspace; drag a window onto one to move it, middle-click to close, type to pick out), `tide` (quick settings, the glance panel from the clock, notifications, the volume/brightness pop-up and the power menu) |
-| `.config/waybar/` | The top bar: a pager that always shows 5 workspaces, the clock with CPU and memory sparklines (drawn by the glance panel), and the system icons |
+| `.config/waybar/` | The top bar: a pager that always shows 5 workspaces, the clock with CPU and memory sparklines (drawn by the glance panel), your next meeting with a countdown, and the system icons |
 | `.config/ghostty/` | The terminal |
 | `.config/yazi/` | The file manager; `make_theme.py` builds `theme.toml` |
 | `.config/nvim/`, `starship/`, `bat/` | Editor, prompt and pager |
@@ -54,6 +54,25 @@ The lock screen also unlocks with a fingerprint. Enrol a finger once:
 ```bash
 fprintd-enroll
 ```
+
+### Google Calendar
+
+The calendar panel's Today list and the bar's meeting countdown read Google Calendar through its API, read-only. Google needs an OAuth client of your own, made once (any machine can use the same one):
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project (say "Tide").
+2. APIs & Services, Library: turn on the **Google Calendar API**.
+3. Google Auth Platform: get started with an app name and your email. Audience: **Internal** for a Google Workspace account whose organization owns the project, otherwise **External** with yourself as a test user. An External app left in Testing signs you out every 7 days. "Publish app" stops that; Google then warns at sign-in that the app isn't verified (it's yours: Advanced, continue).
+4. Clients, Create client: type **Desktop app**. Download its JSON.
+
+Then on each machine:
+
+```bash
+mkdir -p ~/.local/share/tide/google
+mv ~/Downloads/client_secret_*.json ~/.local/share/tide/google/client.json
+~/.config/quickshell/tide/gcal.py login
+```
+
+The sign-in opens your browser (or click "Sign in to Google" in the calendar panel). The client and the sign-in stay in `~/.local/share/tide/google/`, outside the repo. Events come from the calendars ticked in Google Calendar's sidebar, refreshed every minute; declined events are left out. iCal links in `~/.local/share/tide/calendars` still work alongside (see `quickshell/tide/agenda.py`).
 
 ### Other machines
 
@@ -111,7 +130,9 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Alt+Shift+5 | Capture bar: screenshot a region, window or screen, record, copy text; T sets a 3 or 10 s timer |
 | F10 | Airplane mode |
 | Super+A, or click the system icons | Quick settings |
-| Super+N, or click the clock or the sparklines | Glance: calendar, weather, system load, and the processes using the most CPU or memory, measured as btop does (click one to switch to its app; Quit on hover, click twice) |
+| Super+N, or click the clock | Calendar: the month, the weather, and today's events from Google Calendar (click one to open it; Join on a call that's on or about to start) |
+| Click the sparklines | System: CPU, GPU, memory, disk and network, and the processes using the most CPU or memory, measured as btop does (click one to switch to its app; Quit on hover, click twice) |
+| Click the next meeting in the bar | Join its call; without one, see your day |
 | Super+Backspace / Return | Dismiss / open the newest notification |
 | Super+Shift+D | Do not disturb |
 | Super+M, power key | Power menu (log out, restart, shut down…) |

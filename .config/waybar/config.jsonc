@@ -13,16 +13,14 @@
     "modules-left": [
         "hyprland/workspaces"
     ],
+    // The clock opens the calendar panel, the CPU/memory graphs the system panel (two pages of
+    // quickshell/tide/Glance.qml); each block stays highlighted while its panel is open.
     "modules-center": [
-        "group/glance"
+        "custom/clock",
+        "image#load"
     ],
-    // The clock and the CPU/memory graphs both open the glance panel, so they hover as one
-    // block, and it stays highlighted while the panel is open (like the controls block).
-    "group/glance": {
-        "orientation": "horizontal",
-        "modules": [ "custom/clock", "image#load" ]
-    },
     "modules-right": [
+        "custom/meeting",
         "custom/recording",
         "group/apps",
         "custom/dot#apps",
@@ -60,7 +58,7 @@
         "persistent-workspaces": { "*": 5 }
     },
     // Clock text comes from a script: Waybar's own clock can't drop the leading zero
-    // ("01:51"). Click: the glance panel (calendar, weather, system).
+    // ("01:51"). Click: the calendar panel (calendar, weather, today's events).
     "custom/clock": {
         "exec": "~/.config/waybar/scripts/clock.py",
         "return-type": "json",
@@ -68,14 +66,25 @@
         "tooltip": false,
         "on-click": "~/.config/waybar/scripts/glance.sh"
     },
+    // The next meeting and how long until it starts, from Google Calendar (and iCal calendars);
+    // hidden when nothing's coming up. Click to join the call, or see your day without one.
+    // On the right, not by the clock: there it would shift the clock as its text changes, and
+    // quickshell/tide/BarHover.qml finds the clock and graphs by their place at the centre.
+    "custom/meeting": {
+        "exec": "~/.config/waybar/scripts/meeting.py",
+        "return-type": "json",
+        "restart-interval": 5,
+        "on-click": "~/.config/waybar/scripts/meeting.py join",
+        "on-click-right": "~/.config/waybar/scripts/glance.sh"
+    },
     // CPU and memory over the last minute, as two sparklines in faint tracks; hover for
-    // the numbers, click for the full panel. The glance panel's sampler
+    // the numbers, click for the system panel. The glance panel's sampler
     // (quickshell/tide/Glance.qml) writes the image and a file naming it plus the tooltip.
     "image#load": {
         "exec": "read -rd '' t < \"$XDG_RUNTIME_DIR/tide-load.txt\"; printf '%s' \"$t\"",
         "size": 58,
         "interval": 2,
-        "on-click": "~/.config/waybar/scripts/glance.sh"
+        "on-click": "~/.config/waybar/scripts/glance.sh system"
     },
     // Clicking any system icon opens quick settings, the Tide panel
     // in ~/.config/quickshell/tide/QuickSettings.qml. Scrolling volume still changes it.

@@ -1,22 +1,28 @@
-// Glance: the panel under the bar's clock (Waybar custom/clock, on click).
+// Glance: the panel under the bar's centre, in two pages.
+// Calendar page (click the clock, Super+N):
 //   calendar   this month, today in the accent colour; ‹ › change month, the wheel too
-//   next up    the next events from your iCal calendars (agenda.py; the calendar links go in
-//              ~/.local/share/tide/calendars, outside the repo). Days with events get a dot.
+//   today      today's events from Google Calendar and iCal calendars (agenda.py, gcal.py):
+//              finished ones dimmed, the current one bright, a line where the time is, Join on
+//              a call that's on or starts within 10 minutes; click an event to open it.
+//              Scrolls to now on opening. When the day's done, tomorrow's first few.
+//              Days with events get a dot in the calendar. "Sign in to Google" when
+//              Google Calendar is set up but not signed in (README, "Google Calendar").
 //   weather    now, today's high and low, and the next 5 hours, from Open-Meteo (free, no key).
 //              The city is searched for in the panel (Open-Meteo's geocoding, as you type)
 //              and kept, with °F/°C,
 //              in ~/.local/state/tide/weather.json, outside the repo. Click the temperature
 //              to switch °F/°C. Refreshed every 15 minutes while the shell runs.
+// System page (click the CPU/memory graphs):
 //   rings      CPU, GPU (amdgpu's gpu_busy_percent), memory and disk (/), and network
 //              throughput with the last minute as a sparkline; read every 2 s while open
 //   activity   the processes using the most CPU or memory, measured as btop does (procs.py,
-//              only while open), highest first, each with its app's icon and name:
+//              only while this page is open), highest first, each with its app's icon and name:
 //              the last minute as a sparkline, click to switch to the app, Quit on hover
 //              (click twice; Shift: force quit). The CPU column is a share of the whole
 //              machine, like the CPU ring. "Open btop" for everything.
 //   footer     the date, and how long the machine has been up
-// Toggle: Hyprland custom event "glance\ttoggle" (waybar/scripts/glance.sh), or
-//         qs -c tide ipc call glance toggle
+// Toggle: Hyprland custom event "glance\ttoggle" or "glance\tsystem" (waybar/scripts/glance.sh),
+//         or qs -c tide ipc call glance toggle | system. The other page's block switches to it.
 
 import QtQuick
 import QtQuick.Shapes
@@ -30,19 +36,27 @@ Scope {
     id: gl
 
     property bool open: false
+    property string page: "calendar"       // "calendar" (the clock) or "system" (the graphs)
     property date today: new Date()
     property int shift: 0                  // months from this one
     readonly property date shown: new Date(today.getFullYear(), today.getMonth() + shift, 1)
 
     // open first: readStats() reads disk and uptime only while open
-    function toggle() { if (open) close(); else { today = new Date(); shift = 0; editing = false; open = true; readStats(); readAgenda(); } }
+    // The other page's block switches to it; the open page's own block closes the panel.
+    function toggle(which) {
+        which = which || "calendar";
+        if (open && page === which) { close(); return; }
+        page = which; today = new Date(); shift = 0; editing = false;
+        if (!open) { open = true; readStats(); readAgenda(); }
+    }
     // The city field takes keyboard focus; give it back when editing ends, so Esc works.
     onEditingChanged: if (!editing && open) box.forceActiveFocus()
     function close() { open = false; editing = false; activity = []; armed = ""; }
 
     IpcHandler {
         target: "glance"
-        function toggle(): void { gl.toggle(); }
+        function toggle(): void { gl.toggle("calendar"); }
+        function system(): void { gl.toggle("system"); }
         function close(): void { gl.close(); }
     }
     Connections {
@@ -50,7 +64,7 @@ Scope {
         function onRawEvent(event) {
             if (event.name !== "custom") return;
             const f = event.data.trim().split("\t");
-            if (f[0] === "glance" && f[1] === "toggle") gl.toggle();
+            if (f[0] === "glance") gl.toggle(f[1] === "system" ? "system" : "calendar");
         }
     }
 
@@ -83,8 +97,11 @@ Scope {
         return out;
     }
 
-    // ---- next up (agenda.py) -------------------------------------------------------------
-    property var agenda: ({ configured: false, events: [], errors: [] })
+    // ---- today (agenda.py: Google Calendar and iCal calendars) -----------------------------
+    property var agenda: ({ configured: false, google: "off", events: [], errors: [] })
+    property real nowMs: Date.now()
+    Timer { interval: 30000; running: gl.open; repeat: true; onTriggered: gl.nowMs = Date.now() }
+    Timer { interval: 60000; running: gl.open; repeat: true; onTriggered: gl.readAgenda() }
     readonly property var busyDays: {       // date string -> true, for the calendar's dots
         const out = {};
         for (const e of agenda.events) {
@@ -93,11 +110,25 @@ Scope {
         }
         return out;
     }
-    readonly property var nextUp: {
-        const now = Date.now();
-        return agenda.events.filter(e => e.end > now).slice(0, 3);
+    readonly property real dayStart: new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
+    readonly property real dayEnd: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime()
+    // Today's events, all-day ones first. A "now" row marks the time when no event is on.
+    readonly property var todayRows: {
+        const evs = agenda.events.filter(e => e.start < dayEnd && e.end > dayStart);
+        const rows = evs.filter(e => e.allDay).map(e => ({ now: false, e: e }));
+        const timed = evs.filter(e => !e.allDay), t = nowMs;
+        let marked = timed.some(e => e.start <= t && e.end > t);
+        for (const e of timed) {
+            if (!marked && e.start > t) { rows.push({ now: true, e: null }); marked = true; }
+            rows.push({ now: false, e: e });
+        }
+        return rows;
     }
-    function readAgenda() { if (!agendaRead.running) agendaRead.running = true; }
+    // Once today's last timed event is over: tomorrow's first few
+    readonly property bool dayDone: !agenda.events.some(e => !e.allDay && e.start < dayEnd && e.end > nowMs)
+    readonly property var tomorrow: agenda.events.filter(e => e.start >= dayEnd && e.start < dayEnd + 86400000
+                                                              && (e.allDay ? e.start === dayEnd : true)).slice(0, 4)
+    function readAgenda() { nowMs = Date.now(); if (!agendaRead.running) agendaRead.running = true; }
     Process {
         id: agendaRead
         command: [Quickshell.shellDir + "/agenda.py"]
@@ -106,16 +137,28 @@ Scope {
         }
     }
     Component.onCompleted: readAgenda()
-    // "Now", "Today 3:00 PM", "Tomorrow", "Mon 10:00 AM", "Dec 30"
-    function whenText(e) {
-        const s = new Date(e.start), now = new Date();
-        if (e.start <= now.getTime()) return e.allDay ? "Today" : "Now";
-        const days = Math.round((new Date(s.getFullYear(), s.getMonth(), s.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
-        const day = days === 0 ? "Today" : days === 1 ? "Tomorrow"
-                  : days < 7 ? Qt.locale().dayName(s.getDay(), Locale.ShortFormat)
-                  : Qt.locale().monthName(s.getMonth(), Locale.ShortFormat) + " " + s.getDate();
-        return e.allDay ? day : day + " " + Tide.time(s);
+    // "9:00 – 9:30 AM", "11:30 AM – 12:15 PM", "All day"
+    function span(e) {
+        if (e.allDay) return "All day";
+        let a = Tide.time(new Date(e.start));
+        const b = Tide.time(new Date(e.end));
+        if (!Tide.clock24 && a.slice(-2) === b.slice(-2)) a = a.slice(0, -3);
+        return a + " – " + b;
     }
+    function callName(url) {
+        return /meet\.google/.test(url) ? "Google Meet" : /zoom\.us/.test(url) ? "Zoom"
+             : /teams\./.test(url) ? "Teams" : /webex/.test(url) ? "Webex" : "Video call";
+    }
+    function detail(e) {
+        const on = !e.allDay && e.start <= nowMs && e.end > nowMs;
+        const parts = [on ? "Now · ends " + Tide.time(new Date(e.end)) : span(e)];
+        if (e.location && !/^https?:\/\//.test(e.location)) parts.push(e.location);
+        else if (e.video) parts.push(callName(e.video));
+        if (e.tentative) parts.push("Maybe");
+        return parts.join("  ·  ");
+    }
+    function openUrl(url) { Quickshell.execDetached(["xdg-open", url]); close(); }
+    function signIn() { Quickshell.execDetached([Quickshell.shellDir + "/gcal.py", "login"]); close(); }
 
     Timer {     // roll over at midnight while open
         interval: 60000; running: gl.open; repeat: true
@@ -237,7 +280,7 @@ Scope {
         }
     }
     Process {
-        running: gl.open
+        running: gl.open && gl.page === "system"
         command: ["python3", "-I", Quickshell.shellDir + "/procs.py"]
         stdout: SplitParser {
             onRead: line => {
@@ -249,7 +292,7 @@ Scope {
     readonly property string marksDir: Quickshell.env("HOME") + "/.config/tide/marks"
     property var markIndex: ({})
     Process {
-        running: gl.open                    // listed on each open, for marks added since
+        running: gl.open && gl.page === "system"   // listed on each open, for marks added since
         command: ["ls", "-1", gl.marksDir]
         stdout: StdioCollector {
             onStreamFinished: {
@@ -584,7 +627,7 @@ Scope {
             Behavior on anchors.topMargin { NumberAnimation { duration: Tide.normal; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve } }
             opacity: gl.open ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: gl.open ? Tide.normal : Tide.fast } }
-            width: 640
+            width: gl.page === "system" ? 560 : 640
             height: content.height + 36
             radius: Tide.radiusPanel
             color: Tide.glass
@@ -601,11 +644,12 @@ Scope {
                 width: box.width - 36
                 spacing: 14
 
+                // ------------------------------------------------------ calendar page (the clock)
                 Row {
+                    visible: gl.page === "calendar"
                     width: parent.width
                     spacing: 18
 
-                    // ------------------------------------------------------ calendar
                     Column {
                         id: cal
                         width: 268
@@ -664,44 +708,8 @@ Scope {
                                 }
                             }
                         }
-
-                        // next up
-                        Item { width: 1; height: 6 }
-                        Label { x: 4; text: "NEXT UP"; color: Tide.faint; font.pixelSize: 11; font.weight: Font.DemiBold
-                                font.letterSpacing: 0.6 }
-                        Label {
-                            x: 4; width: parent.width - 8
-                            visible: gl.nextUp.length === 0
-                            wrapMode: Text.Wrap
-                            text: !gl.agenda.configured ? "Add an iCal link to ~/.local/share/tide/calendars to see your events here."
-                                  : gl.agenda.errors.length ? "Couldn't read a calendar: " + gl.agenda.errors[0]
-                                  : "Nothing in the next few weeks"
-                            color: Tide.dim; font.pixelSize: Tide.sizeSmall
-                        }
-                        Repeater {
-                            model: gl.nextUp
-                            delegate: Row {
-                                required property var modelData
-                                x: 4; width: cal.width - 8; spacing: 10
-                                Rectangle { width: 3; height: evCol.height; radius: 1.5
-                                            color: modelData.start <= Date.now() ? Tide.accent : Tide.accentLine }
-                                Column {
-                                    id: evCol
-                                    width: parent.width - 13; spacing: 1
-                                    Label { width: parent.width; text: modelData.title; elide: Text.ElideRight
-                                            font.pixelSize: Tide.sizeSmall; font.weight: Font.Medium }
-                                    Label { width: parent.width; elide: Text.ElideRight; color: Tide.dim; font.pixelSize: 11
-                                            text: gl.whenText(modelData) + (modelData.location ? "  ·  " + modelData.location : "") }
-                                }
-                            }
-                        }
-                    }
-
-                    // ------------------------------------------------------ weather and rings
-                    Column {
-                        width: parent.width - cal.width - 18
-                        spacing: 12
-
+                        Item { width: 1; height: 10 }
+                        // weather
                         Card {
                             width: parent.width
                             height: wxCol.height + 28
@@ -851,259 +859,402 @@ Scope {
                                 }
                             }
                         }
+                    }
 
-                        Card {
-                            width: parent.width
-                            height: sys.height + 28
-                            Column {
-                                id: sys
-                                x: 14; y: 14
-                                width: parent.width - 28
-                                spacing: 14
-                                Row {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    spacing: Math.max(0, (sys.width - 4 * 76) / 3)
-                                    Ring { value: gl.cpu; tint: gl.cpu > 85 ? Tide.warn : Tide.accent; icon: "cpu"; label: "CPU" }
-                                    Ring { value: gl.gpu; tint: Tide.accent; icon: "gpu"; label: "GPU" }
-                                    Ring { value: gl.mem; tint: gl.mem > 90 ? Tide.warn : Tide.ok; icon: "memory-stick"; label: "Memory" }
-                                    Ring { value: gl.disk; tint: gl.disk > 90 ? Tide.crit : Tide.warn; icon: "hard-drive"; label: "Disk" }
+                    Column {
+                        id: dayPane
+                        width: parent.width - cal.width - 18
+                        spacing: 4
+                        // today
+                        Item {
+                            width: parent.width; height: 30
+                            Label { x: 4; anchors.verticalCenter: parent.verticalCenter; text: "Today"; font.pixelSize: 15; font.weight: Font.DemiBold }
+                            Label { anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter
+                                    visible: gl.agenda.google === "signin"
+                                    text: "Sign in to Google"; color: signMouse.containsMouse ? Tide.fg : Tide.accent
+                                    font.pixelSize: Tide.sizeSmall
+                                    MouseArea { id: signMouse; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor; onClicked: gl.signIn() } }
+                        }
+                        Label {
+                            x: 4; width: parent.width - 8
+                            visible: text !== ""
+                            wrapMode: Text.Wrap
+                            text: !gl.agenda.configured ? "Connect Google Calendar to see your day here (README, \"Google Calendar\")."
+                                  : gl.agenda.google === "signin" && gl.todayRows.length === 0 ? "Sign in to Google to see your day here."
+                                  : gl.agenda.errors.length ? "Couldn't read a calendar: " + gl.agenda.errors[0]
+                                  : gl.todayRows.length === 0 ? "Nothing on today"
+                                  : ""
+                            color: Tide.dim; font.pixelSize: Tide.sizeSmall
+                        }
+                        Flickable {
+                            id: dayList
+                            width: parent.width; height: Math.min(dayCol.height, Math.max(5 * 45, cal.height - y))   // the calendar and weather's height, or 5 rows
+                            contentHeight: dayCol.height
+                            clip: true
+                            boundsBehavior: Flickable.StopAtBounds
+                            visible: dayCol.height > 0
+                            // Opening the panel scrolls to what's on now or next (all-day events sit above)
+                            function settle() {
+                                let y = 0;
+                                for (let i = 0; i < dayRepeater.count; i++) {
+                                    const r = gl.todayRows[i], it = dayRepeater.itemAt(i);
+                                    if (!it || !r) continue;
+                                    if (r.now || (!r.e.allDay && r.e.end > gl.nowMs)) { y = it.y; break; }
                                 }
-                                Rectangle { width: parent.width; height: 1; color: Tide.line }
-                                Item {      // network: rates now, and the last minute beside them
-                                    width: parent.width; height: 30
-                                    Canvas {
-                                        anchors { left: netText.right; leftMargin: 14; right: parent.right; top: parent.top; bottom: parent.bottom }
-                                        property var data: [gl.rxHist, gl.txHist]
-                                        onDataChanged: requestPaint()
-                                        onPaint: {
-                                            const c = getContext("2d");
-                                            c.reset();
-                                            const top = Math.max(1, ...gl.rxHist, ...gl.txHist);
-                                            const draw = (h, col) => {
-                                                if (h.length < 2) return;
-                                                c.beginPath();
-                                                for (let i = 0; i < h.length; i++) {
-                                                    const x = width - (h.length - 1 - i) * (width / 29), y = height - 2 - (height - 4) * h[i] / top;
-                                                    if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
-                                                }
-                                                c.strokeStyle = col; c.lineWidth = 1.5; c.lineJoin = "round"; c.stroke();
-                                            };
-                                            draw(gl.txHist, Qt.rgba(245/255, 215/255, 122/255, 0.45));
-                                            draw(gl.rxHist, Qt.rgba(111/255, 211/255, 238/255, 0.6));
-                                        }
+                                contentY = Math.max(0, Math.min(y - 2, contentHeight - height));
+                            }
+                            Connections {
+                                target: gl
+                                function onOpenChanged() { if (gl.open) Qt.callLater(dayList.settle); }
+                                function onPageChanged() { if (gl.open) Qt.callLater(dayList.settle); }
+                                function onAgendaChanged() { if (gl.open && dayList.contentY === 0) Qt.callLater(dayList.settle); }
+                            }
+                            Rectangle {     // where the list is, when it scrolls
+                                parent: dayList
+                                visible: dayList.contentHeight > dayList.height + 1
+                                x: dayList.width - 2; width: 2; radius: 1; color: Tide.line
+                                height: Math.max(20, dayList.height * dayList.height / dayList.contentHeight)
+                                y: (dayList.height - height) * dayList.contentY / Math.max(1, dayList.contentHeight - dayList.height)
+                            }
+                            Column {
+                                id: dayCol
+                                width: dayList.width
+                                spacing: 2
+                                Repeater {
+                                    id: dayRepeater
+                                    model: gl.todayRows
+                                    delegate: Loader {
+                                        required property var modelData
+                                        width: dayCol.width
+                                        sourceComponent: modelData.now ? nowLine : eventRow
+                                        property var ev: modelData.e
                                     }
-                                    Row {
-                                        id: netText
-                                        x: 2; anchors.verticalCenter: parent.verticalCenter
-                                        spacing: 6
-                                        Label { anchors.verticalCenter: parent.verticalCenter; text: "Network"; color: Tide.dim; font.pixelSize: Tide.sizeSmall }
-                                        Item { width: 4; height: 1 }
-                                        Glyph { anchors.verticalCenter: parent.verticalCenter; name: "arrow-down"; color: Tide.accent; font.pixelSize: 12 }
-                                        Label { anchors.verticalCenter: parent.verticalCenter; text: gl.rate(gl.rx); font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 } }
-                                        Item { width: 4; height: 1 }
-                                        Glyph { anchors.verticalCenter: parent.verticalCenter; name: "arrow-up"; color: Tide.warn; font.pixelSize: 12 }
-                                        Label { anchors.verticalCenter: parent.verticalCenter; text: gl.rate(gl.tx); font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 } }
+                                }
+                                Item { width: 1; height: 8; visible: gl.dayDone && gl.tomorrow.length > 0 }
+                                Label { x: 4; visible: gl.dayDone && gl.tomorrow.length > 0; text: "TOMORROW"
+                                        color: Tide.faint; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.6 }
+                                Repeater {
+                                    model: gl.dayDone ? gl.tomorrow : []
+                                    delegate: Loader {
+                                        required property var modelData
+                                        width: dayCol.width
+                                        sourceComponent: eventRow
+                                        property var ev: modelData
                                     }
+                                }
+                            }
+                        }
+                        Component {
+                            id: nowLine
+                            Item {
+                                height: 10
+                                Rectangle { x: 3; anchors.verticalCenter: parent.verticalCenter; width: 7; height: 7; radius: 3.5; color: Tide.accent }
+                                Rectangle { x: 10; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 14; height: 1; color: Tide.accentLine }
+                            }
+                        }
+                        Component {
+                            id: eventRow
+                            Item {
+                                id: er
+                                readonly property var e: parent ? parent.ev : null
+                                readonly property bool past: !!e && e.end <= gl.nowMs
+                                readonly property bool on: !!e && !e.allDay && e.start <= gl.nowMs && e.end > gl.nowMs
+                                readonly property bool joinable: !!e && !!e.video && !past && (on || e.start - gl.nowMs < 10 * 60000)
+                                readonly property string target: !e ? "" : joinable ? e.video : (e.link || e.video || "")
+                                height: evCol.height + 8
+                                opacity: past ? 0.45 : 1
+                                Rectangle { anchors.fill: parent; radius: Tide.radiusControl
+                                            color: rowMouse.containsMouse && er.target ? Tide.hilite : "transparent" }
+                                MouseArea { id: rowMouse; anchors.fill: parent; hoverEnabled: true
+                                            cursorShape: er.target ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: if (er.target) gl.openUrl(er.target) }
+                                Rectangle {
+                                    x: 4; y: 4; width: 3; height: evCol.height; radius: 1.5
+                                    color: er.on ? Tide.accent : er.e && er.e.tentative ? "transparent" : Tide.accentLine
+                                    border.width: er.e && er.e.tentative && !er.on ? 1 : 0; border.color: Tide.accentLine
+                                }
+                                Column {
+                                    id: evCol
+                                    x: 14; y: 4
+                                    width: parent.width - x - (join.visible ? join.width + 10 : 6); spacing: 1
+                                    Label { width: parent.width; text: er.e ? er.e.title : ""; elide: Text.ElideRight
+                                            font.pixelSize: Tide.sizeSmall; font.weight: er.on ? Font.DemiBold : Font.Medium }
+                                    Label { width: parent.width; elide: Text.ElideRight; color: er.on ? Tide.soft : Tide.dim; font.pixelSize: 11
+                                            font.features: { "tnum": 1 }
+                                            text: er.e ? gl.detail(er.e) : "" }
+                                }
+                                Rectangle {
+                                    id: join
+                                    visible: er.joinable
+                                    anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                                    width: joinLabel.implicitWidth + 18; height: 22; radius: 11
+                                    color: er.on ? Tide.accent : Tide.control
+                                    Label { id: joinLabel; anchors.centerIn: parent; text: "Join"; font.pixelSize: 11; font.weight: Font.DemiBold
+                                            color: er.on ? Tide.base : Tide.accent }
                                 }
                             }
                         }
                     }
                 }
 
-                // ------------------------------------------------------ activity
-                Card {
+                // ------------------------------------------------------ system page (the graphs)
+                Column {
+                    visible: gl.page === "system"
                     width: parent.width
-                    height: act.height + 16
-                    Column {
-                        id: act
-                        x: 10; y: 8
-                        width: parent.width - 20
-                        readonly property int colQuit: 62       // from the right: Quit, memory, CPU, sparkline
-                        readonly property int colMem: 72
-                        readonly property int colCpu: 56
-                        readonly property int colSpark: 84
+                    spacing: 14
 
-                        Item {      // header: click CPU or Memory to sort by it
-                            width: parent.width; height: 28
-                            Label { x: 8; anchors.verticalCenter: parent.verticalCenter; text: "Activity"; color: Tide.dim; font.pixelSize: Tide.sizeSmall }
-                            Label {
-                                x: parent.width - act.colQuit - act.colMem - act.colCpu - 14 - act.colSpark
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "Last minute"; color: Tide.dim; font.pixelSize: Tide.sizeSmall
+                    Card {
+                        width: parent.width
+                        height: sys.height + 28
+                        Column {
+                            id: sys
+                            x: 14; y: 14
+                            width: parent.width - 28
+                            spacing: 14
+                            Row {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                spacing: Math.max(0, (sys.width - 4 * 76) / 3)
+                                Ring { value: gl.cpu; tint: gl.cpu > 85 ? Tide.warn : Tide.accent; icon: "cpu"; label: "CPU" }
+                                Ring { value: gl.gpu; tint: Tide.accent; icon: "gpu"; label: "GPU" }
+                                Ring { value: gl.mem; tint: gl.mem > 90 ? Tide.warn : Tide.ok; icon: "memory-stick"; label: "Memory" }
+                                Ring { value: gl.disk; tint: gl.disk > 90 ? Tide.crit : Tide.warn; icon: "hard-drive"; label: "Disk" }
                             }
-                            Repeater {
-                                model: [{ k: "cpu", t: "CPU", w: act.colCpu, r: act.colQuit + act.colMem },
-                                        { k: "mem", t: "Memory", w: act.colMem, r: act.colQuit }]
-                                delegate: Label {
-                                    required property var modelData
-                                    x: act.width - modelData.r - width
-                                    width: modelData.w
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    horizontalAlignment: Text.AlignRight
-                                    text: modelData.t + (gl.actSort === modelData.k ? " ↓" : "")
-                                    color: gl.actSort === modelData.k ? Tide.fg : (sortMouse.containsMouse ? Tide.soft : Tide.dim)
-                                    font.pixelSize: Tide.sizeSmall
-                                    MouseArea { id: sortMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                onClicked: gl.actSort = parent.modelData.k }
-                                }
-                            }
-                        }
-                        Rectangle { width: parent.width; height: 1; color: Tide.line }
-                        Item { width: 1; height: 4 }
-                        Item {      // six rows, the height fixed so the panel doesn't jump
-                            width: parent.width; height: 6 * 36
-                            Label {
-                                visible: gl.activity.length === 0
-                                anchors.centerIn: parent
-                                text: "Reading processes…"; color: Tide.dim; font.pixelSize: Tide.sizeSmall
-                            }
-                            ListView {  // rows slide to their new places instead of jumping
-                                anchors.fill: parent
-                                interactive: false
-                                clip: true
-                                model: gl.actModel
-                                move: Transition { NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic } }
-                                moveDisplaced: Transition { NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic } }
-                                displaced: Transition { NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic } }
-                                add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 250 } }
-                                remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 200 } }
-                                delegate: Rectangle {
-                                    id: ar
-                                    required property string key
-                                    readonly property var g: gl.actByKey[key] || gl.actBlank
-                                    readonly property var entry: g.cls ? DesktopEntries.heuristicLookup(g.cls) : null
-                                    readonly property string mark: gl.actMark(g, entry)
-                                    readonly property bool hot: arMouse.containsMouse || quitMouse.containsMouse
-                                    readonly property bool isArmed: gl.armed === g.key
-                                    width: act.width; height: 36
-                                    radius: Tide.radiusControl
-                                    color: hot && g.addr ? Tide.hilite : hot ? Qt.rgba(200/255, 235/255, 245/255, 0.05) : "transparent"
-
-                                    MouseArea {
-                                        id: arMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: ar.g.addr ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                        onClicked: if (ar.g.addr) gl.focusGroup(ar.g)
-                                    }
-                                    Image {
-                                        visible: ar.mark !== ""
-                                        x: 8; anchors.verticalCenter: parent.verticalCenter
-                                        width: 18; height: 18
-                                        sourceSize { width: 54; height: 54 }
-                                        fillMode: Image.PreserveAspectFit
-                                        smooth: true; mipmap: true
-                                        source: ar.mark
-                                    }
-                                    Glyph {
-                                        visible: ar.mark === ""
-                                        x: 8; width: 18; anchors.verticalCenter: parent.verticalCenter
-                                        name: ar.g.addr ? "app-window" : ["zsh", "bash", "sh", "fish"].includes(ar.g.app) ? "terminal" : "cog"
-                                        color: Tide.dim; font.pixelSize: 15
-                                    }
-                                    Row {
-                                        x: 36; anchors.verticalCenter: parent.verticalCenter
-                                        spacing: 6
-                                        readonly property real room: spark.x - 36 - 12
-                                        Label {
-                                            id: arName
-                                            width: Math.min(implicitWidth, parent.room)
-                                            text: ar.g.name
-                                            font.weight: Font.Medium
-                                        }
-                                        Label {
-                                            id: arApp
-                                            readonly property string app: gl.appLabel(ar.g, ar.entry)
-                                            visible: app !== "" && parent.room - arName.implicitWidth > 40
-                                            width: Math.min(implicitWidth, parent.room - arName.implicitWidth - 6)
-                                            elide: Text.ElideRight
-                                            text: "· " + app
-                                            color: Tide.faint; font.pixelSize: Tide.sizeSmall
-                                            anchors.baseline: arName.baseline
-                                        }
-                                    }
-                                    Canvas {    // the last minute, newest on the right
-                                        id: spark
-                                        x: act.width - act.colQuit - act.colMem - act.colCpu - 14 - width
-                                        width: act.colSpark; height: 18
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        property var hist: ar.g.hist
-                                        property real peak: gl.actTop
-                                        onHistChanged: requestPaint()
-                                        onPeakChanged: requestPaint()
-                                        onPaint: {
-                                            const c = getContext("2d");
-                                            c.reset();
-                                            if (hist.length < 2) return;
+                            Rectangle { width: parent.width; height: 1; color: Tide.line }
+                            Item {      // network: rates now, and the last minute beside them
+                                width: parent.width; height: 30
+                                Canvas {
+                                    anchors { left: netText.right; leftMargin: 14; right: parent.right; top: parent.top; bottom: parent.bottom }
+                                    property var data: [gl.rxHist, gl.txHist]
+                                    onDataChanged: requestPaint()
+                                    onPaint: {
+                                        const c = getContext("2d");
+                                        c.reset();
+                                        const top = Math.max(1, ...gl.rxHist, ...gl.txHist);
+                                        const draw = (h, col) => {
+                                            if (h.length < 2) return;
                                             c.beginPath();
-                                            for (let i = 0; i < hist.length; i++) {
-                                                const x = width - (hist.length - 1 - i) * (width / 29), y = height - 2 - (height - 4) * Math.min(1, hist[i] / peak);
+                                            for (let i = 0; i < h.length; i++) {
+                                                const x = width - (h.length - 1 - i) * (width / 29), y = height - 2 - (height - 4) * h[i] / top;
                                                 if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
                                             }
-                                            c.strokeStyle = Qt.rgba(111/255, 211/255, 238/255, 0.7);
-                                            c.lineWidth = 1.5; c.lineJoin = "round"; c.stroke();
-                                        }
+                                            c.strokeStyle = col; c.lineWidth = 1.5; c.lineJoin = "round"; c.stroke();
+                                        };
+                                        draw(gl.txHist, Qt.rgba(245/255, 215/255, 122/255, 0.45));
+                                        draw(gl.rxHist, Qt.rgba(111/255, 211/255, 238/255, 0.6));
                                     }
-                                    Label {
-                                        x: act.width - act.colQuit - act.colMem - width; width: act.colCpu
+                                }
+                                Row {
+                                    id: netText
+                                    x: 2; anchors.verticalCenter: parent.verticalCenter
+                                    spacing: 6
+                                    Label { anchors.verticalCenter: parent.verticalCenter; text: "Network"; color: Tide.dim; font.pixelSize: Tide.sizeSmall }
+                                    Item { width: 4; height: 1 }
+                                    Glyph { anchors.verticalCenter: parent.verticalCenter; name: "arrow-down"; color: Tide.accent; font.pixelSize: 12 }
+                                    Label { anchors.verticalCenter: parent.verticalCenter; text: gl.rate(gl.rx); font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 } }
+                                    Item { width: 4; height: 1 }
+                                    Glyph { anchors.verticalCenter: parent.verticalCenter; name: "arrow-up"; color: Tide.warn; font.pixelSize: 12 }
+                                    Label { anchors.verticalCenter: parent.verticalCenter; text: gl.rate(gl.tx); font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 } }
+                                }
+                            }
+                        }
+                    }
+
+                    // ------------------------------------------------------ activity
+                    Card {
+                        width: parent.width
+                        height: act.height + 16
+                        Column {
+                            id: act
+                            x: 10; y: 8
+                            width: parent.width - 20
+                            readonly property int colQuit: 62       // from the right: Quit, memory, CPU, sparkline
+                            readonly property int colMem: 72
+                            readonly property int colCpu: 56
+                            readonly property int colSpark: 84
+
+                            Item {      // header: click CPU or Memory to sort by it
+                                width: parent.width; height: 28
+                                Label { x: 8; anchors.verticalCenter: parent.verticalCenter; text: "Activity"; color: Tide.dim; font.pixelSize: Tide.sizeSmall }
+                                Label {
+                                    x: parent.width - act.colQuit - act.colMem - act.colCpu - 14 - act.colSpark
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: "Last minute"; color: Tide.dim; font.pixelSize: Tide.sizeSmall
+                                }
+                                Repeater {
+                                    model: [{ k: "cpu", t: "CPU", w: act.colCpu, r: act.colQuit + act.colMem },
+                                            { k: "mem", t: "Memory", w: act.colMem, r: act.colQuit }]
+                                    delegate: Label {
+                                        required property var modelData
+                                        x: act.width - modelData.r - width
+                                        width: modelData.w
                                         anchors.verticalCenter: parent.verticalCenter
                                         horizontalAlignment: Text.AlignRight
-                                        text: ar.g.cpu.toFixed(1) + "%"
-                                        color: gl.actSort === "cpu" ? Tide.fg : Tide.soft
-                                        font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 }
+                                        text: modelData.t + (gl.actSort === modelData.k ? " ↓" : "")
+                                        color: gl.actSort === modelData.k ? Tide.fg : (sortMouse.containsMouse ? Tide.soft : Tide.dim)
+                                        font.pixelSize: Tide.sizeSmall
+                                        MouseArea { id: sortMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                    onClicked: gl.actSort = parent.modelData.k }
                                     }
-                                    Label {
-                                        x: act.width - act.colQuit - width; width: act.colMem
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        horizontalAlignment: Text.AlignRight
-                                        text: gl.memText(ar.g.mem)
-                                        color: gl.actSort === "mem" ? Tide.fg : Tide.soft
-                                        font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 }
-                                    }
-                                    Rectangle {     // Quit: on hover, for your own processes
-                                        visible: ar.g.quit && (ar.hot || ar.isArmed)
-                                        anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
-                                        width: quitText.implicitWidth + 16; height: 22; radius: 6
-                                        color: ar.isArmed ? Qt.rgba(245/255, 215/255, 122/255, 0.18)
-                                             : quitMouse.containsMouse ? Qt.rgba(200/255, 235/255, 245/255, 0.18) : Tide.control
-                                        Label {
-                                            id: quitText
-                                            anchors.centerIn: parent
-                                            text: !ar.isArmed ? "Quit" : gl.armedForce ? "Force quit?" : "Quit?"
-                                            color: ar.isArmed ? Tide.warn : Tide.fg
-                                            font.pixelSize: 11
-                                        }
+                                }
+                            }
+                            Rectangle { width: parent.width; height: 1; color: Tide.line }
+                            Item { width: 1; height: 4 }
+                            Item {      // six rows, the height fixed so the panel doesn't jump
+                                width: parent.width; height: 6 * 36
+                                Label {
+                                    visible: gl.activity.length === 0
+                                    anchors.centerIn: parent
+                                    text: "Reading processes…"; color: Tide.dim; font.pixelSize: Tide.sizeSmall
+                                }
+                                ListView {  // rows slide to their new places instead of jumping
+                                    anchors.fill: parent
+                                    interactive: false
+                                    clip: true
+                                    model: gl.actModel
+                                    move: Transition { NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic } }
+                                    moveDisplaced: Transition { NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic } }
+                                    displaced: Transition { NumberAnimation { property: "y"; duration: 300; easing.type: Easing.OutCubic } }
+                                    add: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 250 } }
+                                    remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 200 } }
+                                    delegate: Rectangle {
+                                        id: ar
+                                        required property string key
+                                        readonly property var g: gl.actByKey[key] || gl.actBlank
+                                        readonly property var entry: g.cls ? DesktopEntries.heuristicLookup(g.cls) : null
+                                        readonly property string mark: gl.actMark(g, entry)
+                                        readonly property bool hot: arMouse.containsMouse || quitMouse.containsMouse
+                                        readonly property bool isArmed: gl.armed === g.key
+                                        width: act.width; height: 36
+                                        radius: Tide.radiusControl
+                                        color: hot && g.addr ? Tide.hilite : hot ? Qt.rgba(200/255, 235/255, 245/255, 0.05) : "transparent"
+
                                         MouseArea {
-                                            id: quitMouse
+                                            id: arMouse
                                             anchors.fill: parent
                                             hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: m => gl.quitProc(ar.g, (m.modifiers & Qt.ShiftModifier) !== 0)
+                                            cursorShape: ar.g.addr ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                            onClicked: if (ar.g.addr) gl.focusGroup(ar.g)
+                                        }
+                                        Image {
+                                            visible: ar.mark !== ""
+                                            x: 8; anchors.verticalCenter: parent.verticalCenter
+                                            width: 18; height: 18
+                                            sourceSize { width: 54; height: 54 }
+                                            fillMode: Image.PreserveAspectFit
+                                            smooth: true; mipmap: true
+                                            source: ar.mark
+                                        }
+                                        Glyph {
+                                            visible: ar.mark === ""
+                                            x: 8; width: 18; anchors.verticalCenter: parent.verticalCenter
+                                            name: ar.g.addr ? "app-window" : ["zsh", "bash", "sh", "fish"].includes(ar.g.app) ? "terminal" : "cog"
+                                            color: Tide.dim; font.pixelSize: 15
+                                        }
+                                        Row {
+                                            x: 36; anchors.verticalCenter: parent.verticalCenter
+                                            spacing: 6
+                                            readonly property real room: spark.x - 36 - 12
+                                            Label {
+                                                id: arName
+                                                width: Math.min(implicitWidth, parent.room)
+                                                text: ar.g.name
+                                                font.weight: Font.Medium
+                                            }
+                                            Label {
+                                                id: arApp
+                                                readonly property string app: gl.appLabel(ar.g, ar.entry)
+                                                visible: app !== "" && parent.room - arName.implicitWidth > 40
+                                                width: Math.min(implicitWidth, parent.room - arName.implicitWidth - 6)
+                                                elide: Text.ElideRight
+                                                text: "· " + app
+                                                color: Tide.faint; font.pixelSize: Tide.sizeSmall
+                                                anchors.baseline: arName.baseline
+                                            }
+                                        }
+                                        Canvas {    // the last minute, newest on the right
+                                            id: spark
+                                            x: act.width - act.colQuit - act.colMem - act.colCpu - 14 - width
+                                            width: act.colSpark; height: 18
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            property var hist: ar.g.hist
+                                            property real peak: gl.actTop
+                                            onHistChanged: requestPaint()
+                                            onPeakChanged: requestPaint()
+                                            onPaint: {
+                                                const c = getContext("2d");
+                                                c.reset();
+                                                if (hist.length < 2) return;
+                                                c.beginPath();
+                                                for (let i = 0; i < hist.length; i++) {
+                                                    const x = width - (hist.length - 1 - i) * (width / 29), y = height - 2 - (height - 4) * Math.min(1, hist[i] / peak);
+                                                    if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+                                                }
+                                                c.strokeStyle = Qt.rgba(111/255, 211/255, 238/255, 0.7);
+                                                c.lineWidth = 1.5; c.lineJoin = "round"; c.stroke();
+                                            }
+                                        }
+                                        Label {
+                                            x: act.width - act.colQuit - act.colMem - width; width: act.colCpu
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            horizontalAlignment: Text.AlignRight
+                                            text: ar.g.cpu.toFixed(1) + "%"
+                                            color: gl.actSort === "cpu" ? Tide.fg : Tide.soft
+                                            font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 }
+                                        }
+                                        Label {
+                                            x: act.width - act.colQuit - width; width: act.colMem
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            horizontalAlignment: Text.AlignRight
+                                            text: gl.memText(ar.g.mem)
+                                            color: gl.actSort === "mem" ? Tide.fg : Tide.soft
+                                            font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 }
+                                        }
+                                        Rectangle {     // Quit: on hover, for your own processes
+                                            visible: ar.g.quit && (ar.hot || ar.isArmed)
+                                            anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                                            width: quitText.implicitWidth + 16; height: 22; radius: 6
+                                            color: ar.isArmed ? Qt.rgba(245/255, 215/255, 122/255, 0.18)
+                                                 : quitMouse.containsMouse ? Qt.rgba(200/255, 235/255, 245/255, 0.18) : Tide.control
+                                            Label {
+                                                id: quitText
+                                                anchors.centerIn: parent
+                                                text: !ar.isArmed ? "Quit" : gl.armedForce ? "Force quit?" : "Quit?"
+                                                color: ar.isArmed ? Tide.warn : Tide.fg
+                                                font.pixelSize: 11
+                                            }
+                                            MouseArea {
+                                                id: quitMouse
+                                                anchors.fill: parent
+                                                hoverEnabled: true
+                                                cursorShape: Qt.PointingHandCursor
+                                                onClicked: m => gl.quitProc(ar.g, (m.modifiers & Qt.ShiftModifier) !== 0)
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        Item { width: 1; height: 4 }
-                        Rectangle { width: parent.width; height: 1; color: Tide.line }
-                        Item {
-                            width: parent.width; height: 28
-                            Label {
-                                x: 8; anchors.verticalCenter: parent.verticalCenter
-                                text: gl.procCount ? gl.procCount + " processes" : ""
-                                color: Tide.dim; font.pixelSize: Tide.sizeSmall
-                            }
-                            Label {
-                                anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                                text: "Open btop"
-                                color: btopMouse.containsMouse ? Tide.fg : Tide.accent
-                                font.pixelSize: Tide.sizeSmall
-                                MouseArea {
-                                    id: btopMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: { Quickshell.execDetached(["ghostty", "-e", "btop"]); gl.close(); }
+                            Item { width: 1; height: 4 }
+                            Rectangle { width: parent.width; height: 1; color: Tide.line }
+                            Item {
+                                width: parent.width; height: 28
+                                Label {
+                                    x: 8; anchors.verticalCenter: parent.verticalCenter
+                                    text: gl.procCount ? gl.procCount + " processes" : ""
+                                    color: Tide.dim; font.pixelSize: Tide.sizeSmall
+                                }
+                                Label {
+                                    anchors { right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                                    text: "Open btop"
+                                    color: btopMouse.containsMouse ? Tide.fg : Tide.accent
+                                    font.pixelSize: Tide.sizeSmall
+                                    MouseArea {
+                                        id: btopMouse
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: { Quickshell.execDetached(["ghostty", "-e", "btop"]); gl.close(); }
+                                    }
                                 }
                             }
                         }
