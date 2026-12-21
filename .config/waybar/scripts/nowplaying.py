@@ -13,8 +13,9 @@ tide/QuickSettings.qml). Event-driven through libplayerctl, so it costs nothing
 while idle. Hover for the title, artist and album.
 
     nowplaying.py          run continuously as a custom module (return-type json)
+    nowplaying.py open     click: bring Spotify forward (its workspace too), or start it
     nowplaying.py toggle   middle-click: play or pause the player shown
-Click opens quick settings, which has the controls.
+Quick settings has the full controls.
 """
 import html
 import json
@@ -30,10 +31,11 @@ try:
 except (ImportError, ValueError):
     # No playerctl or python-gobject (packages/pacman.txt): stay hidden instead of failing and
     # being restarted every few seconds
-    if sys.argv[1:] != ["toggle"]:
+    if sys.argv[1:] not in (["toggle"], ["open"]):
         print(json.dumps({"text": ""}), flush=True)
         signal.pause()
-    sys.exit(0)
+    if sys.argv[1:] != ["open"]:
+        sys.exit(0)
 
 ICON = ""                 # Lucide: music
 TITLE_MAX = 24
@@ -71,7 +73,7 @@ def render(players):
     icon = f"<span font_family='lucide'>{ICON}</span>"
     tip = "\n".join(x for x in [html.escape(title), html.escape("  ·  ".join(x for x in [artist, album] if x))] if x)
     tip += "\n" + ("Playing" if playing else "Paused") + f" in {html.escape(p.props.player_name.title())}"
-    tip += "\nClick for controls  ·  middle-click to " + ("pause" if playing else "play")
+    tip += "\nClick to open Spotify  ·  middle-click to " + ("pause" if playing else "play")
     return {"text": f"{icon}  {html.escape(short)}" if playing else icon,
             "class": "playing" if playing else "paused", "tooltip": tip}
 
@@ -110,8 +112,28 @@ def toggle():
     subprocess.run(["playerctl", "-p", name, "play-pause"] if name else ["playerctl", "play-pause"])
 
 
+def open_spotify():
+    """Focus Spotify's window (Hyprland switches to its workspace), or start it."""
+    try:
+        clients = json.loads(subprocess.run(["hyprctl", "clients", "-j"], capture_output=True,
+                                            text=True).stdout or "[]")
+    except ValueError:
+        clients = []
+    if any(c.get("class", "").lower() == "spotify" for c in clients):
+        subprocess.run(["hyprctl", "dispatch", 'hl.dsp.focus({ window = "class:(?i)^spotify$" })'],
+                       capture_output=True)
+    else:
+        subprocess.Popen(["spotify-launcher"], start_new_session=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 if __name__ == "__main__":
     try:
-        toggle() if sys.argv[1:] == ["toggle"] else main()
+        if sys.argv[1:] == ["open"]:
+            open_spotify()
+        elif sys.argv[1:] == ["toggle"]:
+            toggle()
+        else:
+            main()
     except (BrokenPipeError, KeyboardInterrupt):
         sys.exit(0)

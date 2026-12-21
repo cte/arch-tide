@@ -118,7 +118,7 @@ Scope {
             y: 5; height: 28; radius: 7
             color: Tide.hilite
         }
-        Zone { id: zClock;  name: "calendar"; x: Math.round((strip.width - bh.centreWidth) / 2); width: bh.clockWidth }
+        Zone { id: zClock;  name: "calendar"; x: Math.floor((strip.width - bh.centreWidth) / 2); width: bh.clockWidth }
         Zone { id: zMeeting; name: "meeting"; x: zClock.x + zClock.width + 2; width: bh.meetingWidth; visible: width > 0 }
         Zone { id: zQuick;  name: "quick";    x: strip.width - 8 - width; width: bh.controlsWidth }
         Zone { id: zGraphs; name: "system";   x: zQuick.x - 2 - width; width: 70 }

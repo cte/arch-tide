@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Waybar: your next meeting, a ring showing how close it is, and how long until it starts.
 
-    (ring) Design rev…  1h 28m     the next meeting today, or within 3 hours; the ring fills
+    (ring) Design rev…  in 1h 28m  the next meeting today, or within 3 hours; the ring fills
                                    over the last hour before it
-    (ring) Design rev…  4m         5 minutes or less: in the accent colour (class "soon")
+    (ring) Design rev…  in 4m      5 minutes or less: in the accent colour (class "soon")
     (ring) Design rev…  20m left   while it's on (class "on"), the ring draining as it runs,
                                    unless the next starts within 5 minutes
 
@@ -177,7 +177,7 @@ def render(events, now):
     show_ring((round(max(0.0, min(1.0, frac)) * 48) / 48, mode))
     t = e["title"].strip()
     title = t if len(t) <= TITLE_MAX else t[:TITLE_MAX - 1].rstrip() + "…"
-    when = f"{dur(e['end'] - now)} left" if mode == "on" else dur(e["start"] - now)
+    when = f"{dur(e['end'] - now)} left" if mode == "on" else f"in {dur(e['start'] - now)}"
     show_label(f"{title}\t{when}")
     text = f"{html.escape(title)}<span alpha='{DIM}' font_features='tnum'>  {when}</span>"
     tip = f"{e['title']}\n{clock(e['start'])} – {clock(e['end'])}"

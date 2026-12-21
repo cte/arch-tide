@@ -26,7 +26,7 @@
     // disturb, Stay awake, airplane mode, no network, muted), left of the CPU/memory graphs.
     // A power mode other than balanced shows beside the battery, in the controls block.
     "modules-right": [
-        "custom/nowplaying",
+        "group/nowplaying",
         "custom/recording",
         "group/alerts",
         "image#load",
@@ -126,13 +126,18 @@
     },
 
     // What's playing (Spotify, or any player with a track): the title while it plays, the icon
-    // alone while paused, hidden otherwise. Click: quick settings, which has the controls;
-    // middle-click: play/pause. See scripts/nowplaying.py.
+    // alone while paused, hidden otherwise. Click: Spotify (brought forward, or started);
+    // middle-click: play/pause. See scripts/nowplaying.py. A group of one, as the clock, so
+    // the hover wash covers the whole block.
+    "group/nowplaying": {
+        "orientation": "horizontal",
+        "modules": [ "custom/nowplaying" ]
+    },
     "custom/nowplaying": {
         "exec": "~/.config/waybar/scripts/nowplaying.py",
         "return-type": "json",
         "restart-interval": 10,
-        "on-click": "~/.config/waybar/scripts/quick-settings.sh",
+        "on-click": "~/.config/waybar/scripts/nowplaying.py open",
         "on-click-middle": "~/.config/waybar/scripts/nowplaying.py toggle"
     },
 

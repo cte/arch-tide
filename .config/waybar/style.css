@@ -108,8 +108,9 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #custom-dnd { color: @accent; }
 #custom-recording { color: @crit; font-size: 16px; padding: 0 9px; }
 /* Now playing: quiet text, brighter on hover; paused, just a dim icon */
-#custom-nowplaying { color: @fg-dim; }
-#custom-nowplaying:hover { background: @hover; color: @fg; }
+#nowplaying { padding: 0; }
+#nowplaying:hover { background: @hover; }
+#custom-nowplaying { padding: 0 10px; color: @fg-dim; }
 #custom-nowplaying.paused { color: alpha(@fg, 0.38); }
 #custom-recording:hover { background: @hover; }        /* shown only while Do not disturb is on */
 #custom-awake.on { color: @accent; }
