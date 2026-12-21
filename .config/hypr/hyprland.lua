@@ -598,13 +598,15 @@ hl.layer_rule({
     no_anim      = true,
     order        = 1,
 })
--- The bar's hover strip (quickshell/tide/BarHover.qml) lights the block that opened a panel the
--- moment it maps, taking over from Waybar's own hover light. Faded in, it would start clear while
--- Waybar's light is already gone, and the block would blink.
+-- The bar's hover strip (quickshell/tide/BarHover.qml): clear, over the bar's panel blocks, which
+-- it lights itself. On the bar's layer, ordered in front of Waybar (a lower order is further
+-- forward) however the two were started, so Mission Control and fullscreen windows cover it as
+-- they cover the bar. No fade as it maps.
 hl.layer_rule({
     name         = "tide-barhover",
     match        = { namespace = "^tide-barhover$" },
     no_anim      = true,
+    order        = -1,
 })
 hl.layer_rule({
     name         = "blur-palette",

@@ -10,9 +10,10 @@
     // Restyle without a restart when style.css or a file it imports changes.
     "reload_style_on_change": true,
     // Three zones: your work on the left (workspaces, then the app tray), your time in the
-    // middle (the clock, then the next meeting), this machine on the right. Each block stays
-    // highlighted while its panel is open; quickshell/tide/BarHover.qml finds the blocks by
-    // the same layout, so keep it in step when moving them.
+    // middle (the clock, then the next meeting), this machine on the right. The blocks that open
+    // panels (clock, meeting, graphs, battery and quick settings) take the pointer through Tide,
+    // which lights them on hover and while their panel is open: quickshell/tide/BarHover.qml
+    // finds them by the same layout, so keep it in step when moving them.
     "modules-left": [
         "hyprland/workspaces",
         "group/apps"

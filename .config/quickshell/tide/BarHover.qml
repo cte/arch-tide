@@ -1,22 +1,25 @@
-// The bar while a panel is open, as with macOS's menu bar: a clear strip over the bar lights
-// the block that opened the panel (the clock, the next meeting, the graphs, or battery and
-// quick settings), and moving the pointer onto another of those blocks opens its panel instead.
-// Clicking the open panel's block closes it, and the block stays lit, as hovered, until the
-// pointer leaves it: Waybar can't see the pointer until the strip goes, and lights its hover a
-// frame or two late, so letting go at once made the block flicker. Everything else in the bar
-// (workspaces, the app tray, the alert icons) still reaches Waybar.
-//   Waybar takes no outside requests to restyle a block, so the light is drawn here, in
-//   Waybar's hover colour and shape (5 px from the top, 28 tall, radius 7), at the blocks'
-//   places, measured from the bar (keep them in step with waybar/style.css and config.jsonc):
+// The bar's panel blocks, as with macOS's menu bar: the clock, the next meeting, the graphs, and
+// battery with quick settings each open a panel, and Tide, not Waybar, answers the pointer on
+// them. A clear strip over each bar holds the four blocks. It lights a block on hover and keeps
+// the open panel's block lit, both at once, with no fade; while a panel is open, moving onto
+// another of the blocks opens its panel instead, and clicking the open panel's block closes it.
+// Waybar used to light their hover itself, and every open and close passed the light between
+// the two programs, which never quite meet: the block blinked or flashed brighter for a frame.
+// Everything else in the bar (workspaces, the app drawer, the alert icons, now playing) is
+// still Waybar's. The strip stands aside for fullscreen windows, as the bar does.
+//   The light is Waybar's hover colour and shape (5 px from the top, 28 tall, radius 7), at the
+//   blocks' places, measured from the bar (keep them in step with waybar/style.css and
+//   config.jsonc):
 //   - the centre: the clock, 2 px, then the next meeting, centred together, so the clock moves
 //     as the meeting's text changes. Their texts come from the scripts that write them
 //     (tide-clock.txt, tide-meeting-label.txt) and are measured here in the bar's font; Qt
-//     measures it 2.75 % wider than Waybar (Pango) draws it, hence `textScale`. The clock is its
+//     measures it 2.75 % wider than Waybar (Pango) draws it, hence `textScale`; Pango rounds
+//     each label up to a whole pixel. The clock is its
 //     text plus 20 px; the meeting, its text plus 40 (padding and the ring).
 //   - the right: the power mode, battery and quick settings end 8 px from the edge, 32 px an
 //     icon (more when the battery shows its percentage); the graphs are the 70 px before them,
-//     2 px apart. The power menu has no block of its own: it opens from quick settings, in the
-//     same corner, which stays lit.
+//     2 px apart. Scrolling there sets the volume, as it did in Waybar. The power menu has no
+//     block of its own: it opens from quick settings, in the same corner, which stays lit.
 
 import QtQuick
 import Quickshell
@@ -36,13 +39,8 @@ Scope {
     readonly property string current: quick.open ? "quick"
         : glance.open ? (glance.page === "calendar" && glance.opener === "meeting" ? "meeting" : glance.page)
         : power.open ? "power" : ""
-    // the block a click just closed, still under the pointer (see above)
-    property string linger: ""
-    onCurrentChanged: if (current !== "") linger = ""
-    // the block to light: power's menu lights quick settings only when it opened from there
-    readonly property string lit: current === "power" ? (power.atCorner ? "quick" : "") : (current || linger)
-    property string shown: ""                         // keeps its place while the light fades out
-    onLitChanged: if (lit) shown = lit
+    // the open panel's block: power's menu lights quick settings only when it opened from there
+    readonly property string lit: current === "power" ? (power.atCorner ? "quick" : "") : current
 
     function pick(which) {
         if (which === current) return;
@@ -59,12 +57,10 @@ Scope {
     }
 
     // ---- the centre: clock, then the next meeting (waybar/style.css) --------------------
-    FileView { id: clockFile;   path: bh.run + "/tide-clock.txt";         printErrors: false }
-    FileView { id: meetingFile; path: bh.run + "/tide-meeting-label.txt"; printErrors: false }
-    Timer {                                                     // the texts change by the minute
-        interval: 1000; repeat: true; running: strip.visible; triggeredOnStart: true
-        onTriggered: { clockFile.reload(); meetingFile.reload(); }
-    }
+    FileView { id: clockFile;   path: bh.run + "/tide-clock.txt";         printErrors: false
+               watchChanges: true; onFileChanged: reload() }
+    FileView { id: meetingFile; path: bh.run + "/tide-meeting-label.txt"; printErrors: false
+               watchChanges: true; onFileChanged: reload() }
     function parts(f) { const t = f.loaded ? f.text().split("\t") : []; return t.length === 2 ? t : ["", ""]; }
     readonly property var clockParts: parts(clockFile)
     readonly property var meetingParts: parts(meetingFile)
@@ -76,8 +72,8 @@ Scope {
     Text { id: barNum;  visible: false; font.family: barFont.font.family; font.pixelSize: 13; font.weight: 500; font.features: { "tnum": 1 } }
     // module padding 10 + 10; the meeting group: 8 + ring 16 + 6 + text + 8 + 2; 2 between
     readonly property real textScale: 0.9725
-    readonly property real clockWidth: Math.round((mDate.advanceWidth + mTime.advanceWidth) * textScale) + 20
-    readonly property real meetingWidth: meetingParts[0] ? Math.round((mTitle.advanceWidth + mLeft.advanceWidth) * textScale) + 40 : 0
+    readonly property real clockWidth: Math.ceil((mDate.advanceWidth + mTime.advanceWidth) * textScale) + 20
+    readonly property real meetingWidth: meetingParts[0] ? Math.ceil((mTitle.advanceWidth + mLeft.advanceWidth) * textScale) + 40 : 0
     readonly property real centreWidth: clockWidth + (meetingWidth ? 2 + meetingWidth : 0)
 
     // ---- the right: battery's percentage shows at 25 % and below (config.jsonc) ----------
@@ -92,58 +88,62 @@ Scope {
     readonly property real controlsWidth: 32 * (1 + (hasBattery ? 1 : 0) + (modeShown ? 1 : 0))
                                           + (batteryLow ? Math.ceil(mPct.advanceWidth) : 0)
 
-    PanelWindow {
-        id: strip
-        visible: bh.current !== "" || bh.linger !== "" || light.opacity > 0
-        screen: {
-            const m = Hyprland.focusedMonitor;
-            for (const s of Quickshell.screens) if (m && s.name === m.name) return s;
-            return Quickshell.screens[0];
-        }
-        anchors { top: true; left: true; right: true }
-        implicitHeight: bh.barHeight
-        exclusionMode: ExclusionMode.Ignore                 // over the bar, not below it
-        color: "transparent"
-        function zone(n) { return ({ calendar: zClock, meeting: zMeeting, system: zGraphs, quick: zQuick })[n] || null; }
-        // while lingering, only that block takes the pointer; the rest of the bar is Waybar's
-        mask: bh.current !== "" ? allZones : lingerZone
-        Region { id: allZones; Region { item: zClock } Region { item: zMeeting } Region { item: zGraphs } Region { item: zQuick } }
-        Region { id: lingerZone; item: strip.zone(bh.linger) }
-        WlrLayershell.namespace: "tide-barhover"
-        WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    Variants {
+        model: Quickshell.screens
+        PanelWindow {
+            id: strip
+            required property var modelData
+            screen: modelData
+            readonly property var monitor: Hyprland.monitorFor(modelData)
+            // panels open on the focused monitor; its strip shows their block lit
+            readonly property bool focused: !!monitor && !!Hyprland.focusedMonitor && monitor.name === Hyprland.focusedMonitor.name
+            property string hovered: ""
+            readonly property Item litBlock: zone(hovered || (focused ? bh.lit : ""))
+            visible: !(monitor && monitor.activeWorkspace && monitor.activeWorkspace.hasFullscreen)
+            anchors { top: true; left: true; right: true }
+            implicitHeight: bh.barHeight
+            exclusionMode: ExclusionMode.Ignore                 // over the bar, not below it
+            color: "transparent"
+            function zone(n) { return ({ calendar: zClock, meeting: zMeeting, system: zGraphs, quick: zQuick })[n] || null; }
+            mask: Region { Region { item: zClock } Region { item: zMeeting } Region { item: zGraphs } Region { item: zQuick } }
+            WlrLayershell.namespace: "tide-barhover"
+            WlrLayershell.layer: WlrLayer.Top                  // in front of Waybar: hypr/hyprland.lua
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-        // the open panel's block, lit as Waybar lights a hovered one; fading over the same
-        // 120 ms as Waybar's hover fades out (waybar/style.css), so the two cross-fade
-        Rectangle {
-            id: light
-            readonly property Item block: strip.zone(bh.shown)
-            opacity: bh.lit !== "" ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 120 } }
-            visible: block !== null
-            x: block ? block.x : 0; width: block ? block.width : 0
-            y: 5; height: 28; radius: 7
-            color: Tide.hilite
+            Rectangle {
+                visible: strip.litBlock !== null
+                x: visible ? strip.litBlock.x : 0; width: visible ? strip.litBlock.width : 0
+                y: 5; height: 28; radius: 7
+                color: Tide.hilite
+            }
+            Zone { id: zClock;   strip: strip; name: "calendar"; x: Math.floor((strip.width - bh.centreWidth) / 2); width: bh.clockWidth }
+            Zone { id: zMeeting; strip: strip; name: "meeting";  x: zClock.x + zClock.width + 2; width: bh.meetingWidth; visible: width > 0 }
+            Zone { id: zQuick;   strip: strip; name: "quick";    x: strip.width - 8 - width; width: bh.controlsWidth
+                WheelHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    onWheel: e => Quickshell.execDetached(e.angleDelta.y > 0
+                        ? ["wpctl", "set-volume", "-l", "1", "@DEFAULT_AUDIO_SINK@", "5%+"]
+                        : ["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-"])
+                }
+            }
+            Zone { id: zGraphs;  strip: strip; name: "system";   x: zQuick.x - 2 - width; width: 70 }
         }
-        Zone { id: zClock;  name: "calendar"; x: Math.floor((strip.width - bh.centreWidth) / 2); width: bh.clockWidth }
-        Zone { id: zMeeting; name: "meeting"; x: zClock.x + zClock.width + 2; width: bh.meetingWidth; visible: width > 0 }
-        Zone { id: zQuick;  name: "quick";    x: strip.width - 8 - width; width: bh.controlsWidth }
-        Zone { id: zGraphs; name: "system";   x: zQuick.x - 2 - width; width: 70 }
     }
 
     component Zone: Item {
         id: z
         property string name
+        property var strip
         height: bh.barHeight
-        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor
-                       onHoveredChanged: if (!hovered && bh.linger === z.name) bh.linger = "";
-                                         else if (hovered && bh.current !== "") bh.pick(z.name) }
-        TapHandler {
-            onTapped: {
-                if (bh.current !== z.name) { bh.linger = ""; bh.pick(z.name); return; }
-                bh.linger = hover.hovered ? z.name : "";
-                bh.closeCurrent();
+        HoverHandler {
+            onHoveredChanged: {
+                if (hovered) { z.strip.hovered = z.name; if (bh.current !== "") bh.pick(z.name); }
+                else if (z.strip.hovered === z.name) z.strip.hovered = "";
             }
+        }
+        TapHandler {
+            acceptedButtons: z.name === "meeting" ? (Qt.LeftButton | Qt.RightButton) : Qt.LeftButton
+            onTapped: if (bh.current === z.name) bh.closeCurrent(); else bh.pick(z.name)
         }
     }
 }

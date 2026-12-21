@@ -23,9 +23,10 @@ window#waybar {
 tooltip label { color: @fg; padding: 10px 14px; }
 
 /* Modules sit flat on the strip. Every block lights the same way on hover: one rounded wash
-   (@hover), on at once and fading out over 120 ms, with no change to its text or icons and
-   no pressed state. A block whose panel is open is lit by Tide instead
-   (quickshell/tide/BarHover.qml), fading in and out the same way, so the two cross-fade. */
+   (@hover), on and off at once, with no change to its text or icons and no pressed state.
+   The blocks that open panels (clock, meeting, graphs, battery and quick settings) are lit by
+   Tide instead, in the same colour and shape (quickshell/tide/BarHover.qml); their hover rules
+   here only show if Tide isn't running. */
 .modules-left > widget > *,
 .modules-center > widget > *,
 .modules-right > widget > * {
@@ -33,12 +34,10 @@ tooltip label { color: @fg; padding: 10px 14px; }
     padding: 0 10px;
     margin: 5px 0 7px;   /* 1px optical lift, like macOS menu-bar text */
     border-radius: 7px;
-    transition: background-color 120ms linear;
 }
 #apps:hover, #clock:hover, #meeting:hover, #nowplaying:hover, #custom-recording:hover,
 #alerts:hover, #image.load:hover, #controls:hover {
     background: @hover;
-    transition: none;
 }
 .modules-left  { margin-left: 7px; }   /* first dash sits 16px in, matching the glyph on the right */
 .modules-right { margin-right: 8px; }  /* the quick-settings glyph sits 16px in */
