@@ -315,8 +315,10 @@ function M.start(by)
 end
 
 function M.setup()
-    hl.bind("CTRL + Tab",         function() M.start(1) end,  { desc = "App switcher: next app" })
-    hl.bind("CTRL + SHIFT + Tab", function() M.start(-1) end, { desc = "App switcher: previous app" })
+    -- dont_inhibit throughout: the switcher works even while an app captures shortcuts
+    -- (Moonlight showing another machine), so you can always switch away from it.
+    hl.bind("CTRL + Tab",         function() M.start(1) end,  { desc = "App switcher: next app", dont_inhibit = true })
+    hl.bind("CTRL + SHIFT + Tab", function() M.start(-1) end, { desc = "App switcher: previous app", dont_inhibit = true })
 
     -- Blur behind the Quickshell panel (its layer namespace is "appswitch").
     hl.layer_rule({
@@ -329,22 +331,22 @@ function M.setup()
     hl.define_submap("appswitch", function()
         hl.bind("CTRL + W",           function() closeSelected(false) end, { dont_inhibit = true })
         hl.bind("CTRL + Q",           function() closeSelected(true) end,  { dont_inhibit = true })
-        hl.bind("CTRL + Tab",         function() step(1) end,  { repeating = true })
-        hl.bind("CTRL + SHIFT + Tab", function() step(-1) end, { repeating = true })
-        hl.bind("CTRL + grave",       function() step(-1) end, { repeating = true })
+        hl.bind("CTRL + Tab",         function() step(1) end,  { repeating = true, dont_inhibit = true })
+        hl.bind("CTRL + SHIFT + Tab", function() step(-1) end, { repeating = true, dont_inhibit = true })
+        hl.bind("CTRL + grave",       function() step(-1) end, { repeating = true, dont_inhibit = true })
 
         -- Arrow keys move the selection, with or without the Cmd-key still held.
         for _, mods in ipairs({ "CTRL + ", "" }) do
-            hl.bind(mods .. "left",   function() step(-1) end, { repeating = true })
-            hl.bind(mods .. "right",  function() step(1) end,  { repeating = true })
-            hl.bind(mods .. "up",     function() step(-1) end, { repeating = true })
-            hl.bind(mods .. "down",   function() step(1) end,  { repeating = true })
-            hl.bind(mods .. "Return", commit)
+            hl.bind(mods .. "left",   function() step(-1) end, { repeating = true, dont_inhibit = true })
+            hl.bind(mods .. "right",  function() step(1) end,  { repeating = true, dont_inhibit = true })
+            hl.bind(mods .. "up",     function() step(-1) end, { repeating = true, dont_inhibit = true })
+            hl.bind(mods .. "down",   function() step(1) end,  { repeating = true, dont_inhibit = true })
+            hl.bind(mods .. "Return", commit, { dont_inhibit = true })
         end
 
 
-        hl.bind("CTRL + Escape",      close)
-        hl.bind("Escape",             close)
+        hl.bind("CTRL + Escape",      close, { dont_inhibit = true })
+        hl.bind("Escape",             close, { dont_inhibit = true })
     end)
 
     hl.bind("CTRL + grave",         function() M.cycle(1) end,  { desc = "Next window of this app" })

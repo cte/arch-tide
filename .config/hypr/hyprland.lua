@@ -483,10 +483,16 @@ local function step(delta, take)
         end
     end
 end
-hl.bind(mainMod .. " + ALT + right",         step(1, false))
-hl.bind(mainMod .. " + ALT + left",          step(-1, false))
-hl.bind(mainMod .. " + ALT + SHIFT + right", step(1, true))
-hl.bind(mainMod .. " + ALT + SHIFT + left",  step(-1, true))
+-- dont_inhibit: these still work while an app captures shortcuts (Moonlight showing another
+-- machine), so paging never gets stuck on its workspace. A desktop that is viewed that way
+-- (host.nested, see hosts/vega.lua) leaves them to the outer desktop.
+if not host.nested then
+    local through = { dont_inhibit = true }
+    hl.bind(mainMod .. " + ALT + right",         step(1, false),  through)
+    hl.bind(mainMod .. " + ALT + left",          step(-1, false), through)
+    hl.bind(mainMod .. " + ALT + SHIFT + right", step(1, true),   through)
+    hl.bind(mainMod .. " + ALT + SHIFT + left",  step(-1, true),  through)
+end
 
 -- Move/resize windows with mainMod + LMB/RMB and dragging
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
@@ -534,8 +540,8 @@ hl.bind(mainMod .. " + SHIFT + W",   hl.dsp.exec_cmd("waypaper-engine run"))   -
 hl.bind(mainMod .. " + CTRL + left",  hl.dsp.exec_cmd(wallpaper .. " prev"))
 hl.bind(mainMod .. " + CTRL + right", hl.dsp.exec_cmd(wallpaper .. " next"))
 
--- Mac-style Cmd+Tab app switcher, see appswitch.lua
-require("appswitch").setup()
+-- Mac-style Cmd+Tab app switcher, see appswitch.lua (not on a nested desktop: the outer one switches)
+if not host.nested then require("appswitch").setup() end
 
 -- Drop-down terminal on Super+`, see dropdown.lua
 require("dropdown").setup(mainMod)
@@ -600,12 +606,6 @@ hl.layer_rule({
     blur_popups  = true,
     ignore_alpha = 0.3,
 })
-hl.layer_rule({
-    name         = "blur-palette",
-    match        = { namespace = "^launcher$" },
-    blur         = true,
-    ignore_alpha = 0.3,
-})
 -- Mission Control is never unmapped: closed, it waits on the background layer, and order = 1
 -- keeps it under the wallpaper there (a higher order is further back); opening raises it to
 -- the overlay layer. It does all its own animation, so Hyprland adds none.
@@ -616,6 +616,12 @@ hl.layer_rule({
     match        = { namespace = "^overview$" },
     no_anim      = true,
     order        = 1,
+})
+hl.layer_rule({
+    name         = "blur-palette",
+    match        = { namespace = "^launcher$" },
+    blur         = true,
+    ignore_alpha = 0.3,
 })
 hl.layer_rule({
     name         = "blur-tide-popups",               -- volume pill, power menu, quick settings, notifications, glance, capture bar
