@@ -42,7 +42,6 @@
             "pulseaudio",
             "backlight",
             "network",
-            "custom/vpn",
             "bluetooth",
             "power-profiles-daemon",
             "custom/airplane",
@@ -108,7 +107,8 @@
         "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
 
-    // Tailscale: a shield beside the network icon while it's connected (scripts/vpn.sh)
+    // Tailscale: a shield in the app drawer while it's connected (scripts/vpn.sh). It's an
+    // app, so it sits with the tray's apps rather than among the system icons.
     "custom/vpn": {
         "exec": "~/.config/waybar/scripts/vpn.sh",
         "return-type": "json",
@@ -214,6 +214,7 @@
         "modules": [
             "custom/apps",
             "tray",
+            "custom/vpn",
             "custom/sep#apps"
         ]
     },

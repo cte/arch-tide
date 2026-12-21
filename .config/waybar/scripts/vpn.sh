@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tailscale badge beside the network icon: shown only while Tailscale is connected, with
+# Tailscale's shield in the bar's app drawer: shown only while Tailscale is connected, with
 # who's online in the tooltip. Quick settings signals Waybar (SIGRTMIN+13) when it turns
 # Tailscale on or off; otherwise it checks every 30 s.
 tailscale status --json 2>/dev/null | python3 -c '

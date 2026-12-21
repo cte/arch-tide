@@ -91,7 +91,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
    quick settings. Each keeps 1px either side: the 2px module spacing the bar uses elsewhere. */
 #controls { padding: 0; }
 #controls:hover { background: @hover; }
-#custom-privacy, #custom-dnd, #custom-awake, #pulseaudio, #backlight, #network, #custom-vpn, #bluetooth,
+#custom-privacy, #custom-dnd, #custom-awake, #pulseaudio, #backlight, #network, #bluetooth,
 #power-profiles-daemon, #custom-airplane, #battery {
     padding: 0 7px;
     margin: 0 1px;
@@ -102,7 +102,6 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #custom-recording:hover { background: @hover; }        /* shown only while Do not disturb is on */
 #custom-awake { color: @fg-dim; }
 #custom-awake.on { color: @accent; }
-#custom-vpn { color: @accent; font-size: 14px; margin-left: -6px; }   /* a badge on the network icon */
 #bluetooth.off, #bluetooth.disabled { color: @fg-dim; }
 #bluetooth.connected { color: @accent; }
 #network.disconnected { color: @crit; }
@@ -145,6 +144,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
     background: alpha(@fg, 0.22);
 }
 #tray { padding: 0 7px; }
+#custom-vpn { padding: 0 7px 0 5px; font-size: 15px; color: @fg; }   /* Tailscale, after the tray's apps */
 #pulseaudio.muted { color: @fg-dim; }
 #tray > .needs-attention { -gtk-icon-effect: highlight; }
 
