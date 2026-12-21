@@ -1,4 +1,5 @@
-// Glance: the panel under the bar's centre, in two pages.
+// Glance: the panel under the bar, in two pages: the calendar centred under the clock, the
+// system page at the top right under the graphs (lined up with quick settings).
 // Calendar page (click the clock, Super+N):
 //   calendar   this month, today in the accent colour; ‹ › change month, the wheel too
 //   today      today's events from Google Calendar and iCal calendars (agenda.py, gcal.py):
@@ -648,7 +649,7 @@ Scope {
 
         Rectangle {
             id: box
-            anchors.horizontalCenter: parent.horizontalCenter
+            x: gl.page === "system" ? parent.width - width - 12 : Math.round((parent.width - width) / 2)
             anchors.top: parent.top
             anchors.topMargin: gl.open ? 8 : -2
             Behavior on anchors.topMargin { NumberAnimation { duration: Tide.normal; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve } }
