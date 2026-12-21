@@ -4,7 +4,8 @@
 //   today      today's events from Google Calendar and iCal calendars (agenda.py, gcal.py):
 //              finished ones dimmed, the current one bright, a line where the time is, Join on
 //              a call that's on or starts within 10 minutes; click an event to open it.
-//              Scrolls to now on opening. When the day's done, tomorrow's first few.
+//              Scrolls to now on opening. When the day's done (or empty), "Coming up": the
+//              next 6 events, under their days.
 //              Days with events get a dot in the calendar. "Sign in to Google" when
 //              Google Calendar is set up but not signed in (README, "Google Calendar").
 //   weather    now, today's high and low, and the next 5 hours, from Open-Meteo (free, no key).
@@ -124,10 +125,24 @@ Scope {
         }
         return rows;
     }
-    // Once today's last timed event is over: tomorrow's first few
+    // Once today's last timed event is over, or there's none: the next 6 events, under their days
     readonly property bool dayDone: !agenda.events.some(e => !e.allDay && e.start < dayEnd && e.end > nowMs)
-    readonly property var tomorrow: agenda.events.filter(e => e.start >= dayEnd && e.start < dayEnd + 86400000
-                                                              && (e.allDay ? e.start === dayEnd : true)).slice(0, 4)
+    readonly property var upcoming: {
+        const rows = [];
+        let last = "";
+        for (const e of agenda.events.filter(e => e.start >= dayEnd).slice(0, 6)) {
+            const d = new Date(e.start), key = d.toDateString();
+            if (key !== last) { rows.push({ day: dayName(d), e: null }); last = key; }
+            rows.push({ day: "", e: e });
+        }
+        return rows;
+    }
+    // "Tomorrow", "Thursday" within the week, then "Mon, Jan 4"
+    function dayName(d) {
+        const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - dayStart) / 86400000);
+        return days === 1 ? "Tomorrow" : days < 7 ? d.toLocaleDateString(Qt.locale(), "dddd")
+             : d.toLocaleDateString(Qt.locale(), "ddd, MMM d");
+    }
     function readAgenda() { nowMs = Date.now(); if (!agendaRead.running) agendaRead.running = true; }
     Process {
         id: agendaRead
@@ -931,18 +946,28 @@ Scope {
                                         property var ev: modelData.e
                                     }
                                 }
-                                Item { width: 1; height: 8; visible: gl.dayDone && gl.tomorrow.length > 0 }
-                                Label { x: 4; visible: gl.dayDone && gl.tomorrow.length > 0; text: "TOMORROW"
+                                Item { width: 1; height: 8; visible: gl.dayDone && gl.upcoming.length > 0 && gl.todayRows.length > 0 }
+                                Label { x: 4; visible: gl.dayDone && gl.upcoming.length > 0; text: "COMING UP"
                                         color: Tide.faint; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.6 }
                                 Repeater {
-                                    model: gl.dayDone ? gl.tomorrow : []
+                                    model: gl.dayDone ? gl.upcoming : []
                                     delegate: Loader {
                                         required property var modelData
                                         width: dayCol.width
-                                        sourceComponent: eventRow
-                                        property var ev: modelData
+                                        sourceComponent: modelData.e ? eventRow : dayHead
+                                        property var ev: modelData.e
+                                        property string day: modelData.day
                                     }
                                 }
+                            }
+                        }
+                        Component {
+                            id: dayHead
+                            Item {
+                                height: 26
+                                Label { x: 4; anchors.bottom: parent.bottom; anchors.bottomMargin: 3
+                                        text: parent.parent ? parent.parent.day : ""
+                                        color: Tide.dim; font.pixelSize: Tide.sizeSmall; font.weight: Font.DemiBold }
                             }
                         }
                         Component {
