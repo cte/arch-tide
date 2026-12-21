@@ -24,8 +24,8 @@ framework-system
 fzf
 ghostty
 git
-github-cli
 git-lfs
+github-cli
 gpu-screen-recorder
 grim
 gvfs
@@ -51,8 +51,8 @@ moonlight-qt
 nano
 ncdu
 neovim
-networkmanager
 network-manager-applet
+networkmanager
 noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji
