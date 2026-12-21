@@ -7,8 +7,7 @@
     "margin-left": 0,
     "margin-right": 0,
     "spacing": 2,
-    // Restyle without a restart when style.css or a file it imports changes; the panels
-    // rewrite tide/gen/bar-state.css as they open and close (quickshell/tide/shell.qml).
+    // Restyle without a restart when style.css or a file it imports changes.
     "reload_style_on_change": true,
     // Three zones: your work on the left (workspaces, then the app tray), your time in the
     // middle (the clock, then the next meeting), this machine on the right. Each block stays

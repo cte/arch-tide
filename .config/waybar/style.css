@@ -2,8 +2,8 @@
    Colours, fonts and the tooltip glass come from Tide's tokens:
    edit ~/.config/tide/tide.toml and run ~/.config/tide/apply.py --reload. */
 @import url("../tide/gen/waybar.css");
-/* Live state from the panels: holds the highlight on the block whose panel is open */
-@import url("../tide/gen/bar-state.css");
+/* The block whose panel is open stays lit: Tide draws that over the bar
+   (quickshell/tide/BarHover.qml), in @hover and this shape (margin 5/7, radius 7). */
 
 * {
     font-weight: 500;
@@ -48,7 +48,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #clock:hover, #image.load:hover { background: @hover; }
 /* Next meeting: ring and title as one block (group/meeting). Dim until 5 minutes before,
    then the accent; brighter while it's on. The ring's colours are drawn by meeting.py. */
-#meeting { padding: 0 2px 0 8px; margin-right: 4px; }
+#meeting { padding: 0 2px 0 8px; }
 #meeting:hover { background: @hover; }
 #image.meeting { padding: 0; margin-right: 6px; }
 #custom-meeting { padding: 0 8px 0 0; color: @fg-dim; }

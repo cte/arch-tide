@@ -1,16 +1,20 @@
-// Hover to switch between the bar's panels, as with macOS's menus: while quick settings,
-// a glance page or the power menu is open, moving the pointer onto another of those blocks in the
-// bar opens its panel instead. Waybar reports no hover, so while a panel is open a clear
-// strip over the bar watches the three blocks (everything between them still reaches
-// Waybar: workspaces, the app tray, the alert icons). Clicking the open
-// panel's block closes it, as before.
-//   Spans, from waybar/style.css and config.jsonc (keep them in step): the centre holds the
-//   clock then the next meeting, centred together, both opening the calendar; the clock moves
-//   as the meeting's text changes. Their texts come from the scripts that write them (tide-clock.txt,
-//   tide-meeting-label.txt) and are measured here in the bar's font. On the right, the power
-//   mode, battery and quick settings end 8 px from the edge, 31 px an icon (more when the
-//   battery shows its percentage); the graphs are the 72 px before them. The power menu has no
-//   block of its own: it opens from quick settings, in the same corner.
+// The bar while a panel is open, as with macOS's menu bar: a clear strip over the bar lights
+// the block that opened the panel (the clock, the next meeting, the graphs, or battery and
+// quick settings), and moving the pointer onto another of those blocks opens its panel instead.
+// Clicking the open panel's block closes it. Everything else in the bar (workspaces, the app
+// tray, the alert icons) still reaches Waybar.
+//   Waybar takes no outside requests to restyle a block, so the light is drawn here, in
+//   Waybar's hover colour and shape (5 px from the top, 28 tall, radius 7), at the blocks'
+//   places, measured from the bar (keep them in step with waybar/style.css and config.jsonc):
+//   - the centre: the clock, 2 px, then the next meeting, centred together, so the clock moves
+//     as the meeting's text changes. Their texts come from the scripts that write them
+//     (tide-clock.txt, tide-meeting-label.txt) and are measured here in the bar's font; Qt
+//     measures it 2.75 % wider than Waybar (Pango) draws it, hence `textScale`. The clock is its
+//     text plus 20 px; the meeting, its text plus 40 (padding and the ring).
+//   - the right: the power mode, battery and quick settings end 8 px from the edge, 32 px an
+//     icon (more when the battery shows its percentage); the graphs are the 70 px before them,
+//     2 px apart. The power menu has no block of its own: it opens from quick settings, in the
+//     same corner, which stays lit.
 
 import QtQuick
 import Quickshell
@@ -62,8 +66,10 @@ Scope {
     Text { id: barFont; visible: false; font.family: "NotoSans Nerd Font Propo"; font.pixelSize: 13; font.weight: 500 }
     Text { id: barNum;  visible: false; font.family: barFont.font.family; font.pixelSize: 13; font.weight: 500; font.features: { "tnum": 1 } }
     // module padding 10 + 10; the meeting group: 8 + ring 16 + 6 + text + 8 + 2; 2 between
-    readonly property real clockWidth: Math.ceil(mDate.advanceWidth + mTime.advanceWidth) + 20
-    readonly property real meetingWidth: meetingParts[0] ? Math.ceil(mTitle.advanceWidth + mLeft.advanceWidth) + 40 + 2 : 0
+    readonly property real textScale: 0.9725
+    readonly property real clockWidth: Math.round((mDate.advanceWidth + mTime.advanceWidth) * textScale) + 20
+    readonly property real meetingWidth: meetingParts[0] ? Math.round((mTitle.advanceWidth + mLeft.advanceWidth) * textScale) + 40 : 0
+    readonly property real centreWidth: clockWidth + (meetingWidth ? 2 + meetingWidth : 0)
 
     // ---- the right: battery's percentage shows at 25 % and below (config.jsonc) ----------
     readonly property var battery: UPower.displayDevice
@@ -74,7 +80,7 @@ Scope {
     readonly property bool hasBattery: !!battery && battery.isLaptopBattery      // vega has none
     // the power mode's icon shows beside the battery unless it's balanced
     readonly property bool modeShown: PowerProfiles.profile !== PowerProfile.Balanced
-    readonly property real controlsWidth: 4 + 31 * (1 + (hasBattery ? 1 : 0) + (modeShown ? 1 : 0))
+    readonly property real controlsWidth: 32 * (1 + (hasBattery ? 1 : 0) + (modeShown ? 1 : 0))
                                           + (batteryLow ? Math.ceil(mPct.advanceWidth) : 0)
 
     PanelWindow {
@@ -94,10 +100,19 @@ Scope {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-        Zone { id: zClock;  name: "calendar"; x: Math.round(strip.width / 2 - (bh.clockWidth + bh.meetingWidth) / 2); width: bh.clockWidth }
-        Zone { id: zMeeting; name: "meeting"; x: zClock.x + zClock.width; width: bh.meetingWidth; visible: width > 0 }
+        // the open panel's block, lit as Waybar lights a hovered one
+        Rectangle {
+            readonly property Item block: ({ calendar: zClock, meeting: zMeeting, system: zGraphs, quick: zQuick,
+                                             power: power.atCorner ? zQuick : null })[bh.current] || null
+            visible: block !== null
+            x: block ? block.x : 0; width: block ? block.width : 0
+            y: 5; height: 28; radius: 7
+            color: Tide.hilite
+        }
+        Zone { id: zClock;  name: "calendar"; x: Math.round((strip.width - bh.centreWidth) / 2); width: bh.clockWidth }
+        Zone { id: zMeeting; name: "meeting"; x: zClock.x + zClock.width + 2; width: bh.meetingWidth; visible: width > 0 }
         Zone { id: zQuick;  name: "quick";    x: strip.width - 8 - width; width: bh.controlsWidth }
-        Zone { id: zGraphs; name: "system";   x: zQuick.x - 2 - width; width: 72 }
+        Zone { id: zGraphs; name: "system";   x: zQuick.x - 2 - width; width: 70 }
     }
 
     component Zone: Item {
