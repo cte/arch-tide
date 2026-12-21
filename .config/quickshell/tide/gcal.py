@@ -256,7 +256,7 @@ def login(open_browser=True):
     redirect = "http://127.0.0.1:%d" % server.server_port
     url = AUTH_URL + "?" + urllib.parse.urlencode({
         "client_id": cid, "redirect_uri": redirect, "response_type": "code", "scope": SCOPE,
-        "access_type": "offline", "prompt": "consent", "state": state,
+        "access_type": "offline", "prompt": "select_account consent", "state": state,
         "code_challenge": challenge, "code_challenge_method": "S256"})
     print("Sign in to Google in your browser:\n  " + url, flush=True)
     if open_browser:
