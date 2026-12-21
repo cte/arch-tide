@@ -11,6 +11,7 @@ $nodejs\
 $status\
 $cmd_duration\
 $line_break\
+$hostname\
 $directory\
 $character\
 """
@@ -19,9 +20,12 @@ $character\
 # show_always = true
 # format = "[$user](fg:username)[@](fg:separator)"
 
-# [hostname]
-# ssh_only = false
-# format = "[$ssh_symbol$hostname](fg:hostname) "
+# https://starship.rs/config/#hostname
+# Shown only over SSH, so a remote shell never looks like the local one.
+[hostname]
+ssh_only = true
+ssh_symbol = "󰣀 "
+format = "[$ssh_symbol$hostname](fg:hostname) "
 
 # https://starship.rs/config/#git-branch
 [git_branch]
