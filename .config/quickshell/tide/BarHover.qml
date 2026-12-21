@@ -39,6 +39,10 @@ Scope {
     // the block a click just closed, still under the pointer (see above)
     property string linger: ""
     onCurrentChanged: if (current !== "") linger = ""
+    // the block to light: power's menu lights quick settings only when it opened from there
+    readonly property string lit: current === "power" ? (power.atCorner ? "quick" : "") : (current || linger)
+    property string shown: ""                         // keeps its place while the light fades out
+    onLitChanged: if (lit) shown = lit
 
     function pick(which) {
         if (which === current) return;
@@ -90,7 +94,7 @@ Scope {
 
     PanelWindow {
         id: strip
-        visible: bh.current !== "" || bh.linger !== ""
+        visible: bh.current !== "" || bh.linger !== "" || light.opacity > 0
         screen: {
             const m = Hyprland.focusedMonitor;
             for (const s of Quickshell.screens) if (m && s.name === m.name) return s;
@@ -109,10 +113,13 @@ Scope {
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-        // the open panel's block, lit as Waybar lights a hovered one
+        // the open panel's block, lit as Waybar lights a hovered one; fading over the same
+        // 120 ms as Waybar's hover fades out (waybar/style.css), so the two cross-fade
         Rectangle {
-            readonly property Item block: bh.current === "power" ? (power.atCorner ? zQuick : null)
-                                        : strip.zone(bh.current || bh.linger)
+            id: light
+            readonly property Item block: strip.zone(bh.shown)
+            opacity: bh.lit !== "" ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120 } }
             visible: block !== null
             x: block ? block.x : 0; width: block ? block.width : 0
             y: 5; height: 28; radius: 7

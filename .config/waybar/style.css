@@ -22,7 +22,10 @@ window#waybar {
 /* No letter-spacing here: GTK3 measures tooltip text without it, so the box opens too tall, then shrinks */
 tooltip label { color: @fg; padding: 10px 14px; }
 
-/* Modules sit flat on the strip; hover gets a soft rounded wash */
+/* Modules sit flat on the strip. Every block lights the same way on hover: one rounded wash
+   (@hover), on at once and fading out over 120 ms, with no change to its text or icons and
+   no pressed state. A block whose panel is open is lit by Tide instead
+   (quickshell/tide/BarHover.qml), fading in and out the same way, so the two cross-fade. */
 .modules-left > widget > *,
 .modules-center > widget > *,
 .modules-right > widget > * {
@@ -30,6 +33,12 @@ tooltip label { color: @fg; padding: 10px 14px; }
     padding: 0 10px;
     margin: 5px 0 7px;   /* 1px optical lift, like macOS menu-bar text */
     border-radius: 7px;
+    transition: background-color 120ms linear;
+}
+#apps:hover, #clock:hover, #meeting:hover, #nowplaying:hover, #custom-recording:hover,
+#alerts:hover, #image.load:hover, #controls:hover {
+    background: @hover;
+    transition: none;
 }
 .modules-left  { margin-left: 7px; }   /* first dash sits 16px in, matching the glyph on the right */
 .modules-right { margin-right: 8px; }  /* the quick-settings glyph sits 16px in */
@@ -45,11 +54,9 @@ tooltip label { color: @fg; padding: 10px 14px; }
    group of one (config.jsonc), its padding on the text inside, so the wash fills the block. */
 #clock { padding: 0; }
 #custom-clock { padding: 0 10px; }
-#clock:hover, #image.load:hover { background: @hover; }
 /* Next meeting: ring and title as one block (group/meeting). Dim until 5 minutes before,
    then the accent; brighter while it's on. The ring's colours are drawn by meeting.py. */
 #meeting { padding: 0 2px 0 8px; }
-#meeting:hover { background: @hover; }
 #image.meeting { padding: 0; margin-right: 6px; }
 #custom-meeting { padding: 0 8px 0 0; color: @fg-dim; }
 #custom-meeting.soon { color: @accent; }
@@ -96,7 +103,6 @@ tooltip label { color: @fg; padding: 10px 14px; }
    shares one hover wash, since any icon in it opens quick settings. Each icon keeps 1px
    either side: the 2px module spacing the bar uses elsewhere. */
 #controls, #alerts { padding: 0; }
-#controls:hover, #alerts:hover { background: @hover; }
 #custom-privacy, #custom-dnd, #custom-awake, #pulseaudio, #network,
 #power-profiles-daemon, #custom-airplane, #battery, #custom-control {
     padding: 0 7px;
@@ -106,13 +112,12 @@ tooltip label { color: @fg; padding: 10px 14px; }
 /* Balanced is the usual power mode: no icon, and no room kept for one */
 #power-profiles-daemon.balanced { padding: 0; margin: 0; }
 #custom-dnd { color: @accent; }
-#custom-recording { color: @crit; font-size: 16px; padding: 0 9px; }
-/* Now playing: quiet text, brighter on hover; paused, just a dim icon */
+#custom-recording { color: @crit; font-size: 16px; padding: 0 8px; }
+/* Now playing: icon then title, like the meeting (8px before the icon, 10 after the text);
+   paused, the icon alone, dimmed */
 #nowplaying { padding: 0; }
-#nowplaying:hover { background: @hover; }
-#custom-nowplaying { padding: 0 10px; color: @fg-dim; }
-#custom-nowplaying.paused { color: alpha(@fg, 0.38); }
-#custom-recording:hover { background: @hover; }        /* shown only while Do not disturb is on */
+#custom-nowplaying { padding: 0 10px 0 8px; }
+#custom-nowplaying.paused { padding: 0 8px; color: @fg-dim; }
 #custom-awake.on { color: @accent; }
 #network.disconnected { color: @crit; }
 #power-profiles-daemon.performance { color: @warn; }
@@ -126,16 +131,13 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #battery.warning:not(.charging) { color: @warn; }
 #battery.critical:not(.charging) { color: @fg; background: alpha(@crit, 0.55); }
 
-/* App drawer: a quiet trigger icon; hovering slides the tray out to its right and the group
-   shares one wash */
-#apps { padding: 0 8px 0 8px; }
-#apps:hover { background: @hover; }
+/* App drawer: hovering slides the tray out to the trigger's right; the group shares one wash.
+   The trigger is 32px across, like every icon in the bar (16px glyph, 8px each side). */
+#apps { padding: 0 6px; }
 #custom-apps {
     font-size: 16px;
-    color: @fg-dim;
     padding: 0 2px;
 }
-#apps:hover #custom-apps { color: @fg; }
 /* Hairline between a drawer's contents and its trigger icon */
 #custom-sep {
     min-width: 1px;
@@ -145,7 +147,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
     background: alpha(@fg, 0.22);
 }
 #tray { padding: 0 7px; }
-#custom-vpn { padding: 0 5px 0 7px; font-size: 15px; color: @fg; }   /* Tailscale, after the tray's apps */
+#custom-vpn { padding: 0 5px 0 7px; font-size: 16px; }   /* Tailscale, after the tray's apps */
 #pulseaudio.muted { color: @fg-dim; }
 #tray > .needs-attention { -gtk-icon-effect: highlight; }
 
