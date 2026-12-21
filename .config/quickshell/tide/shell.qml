@@ -1,5 +1,6 @@
 //@ pragma IconTheme Adwaita
 // Tide's small pop-ups, in one Quickshell process: run with  qs -c tide
+// (Hyprland starts it through hypr/scripts/qs-keep.sh, which restarts it if it dies)
 //   Osd.qml        volume / brightness / mic pill
 //   PowerMenu.qml  power menu (Waybar's power button)
 //   BatteryWatch.qml  low-battery warnings at 20, 10 and 5 %

@@ -91,7 +91,9 @@ hl.on("hyprland.start", function ()
     hl.exec_cmd("nm-applet --indicator")
     hl.exec_cmd("qs -c appswitch")          -- app switcher panel (~/.config/quickshell/appswitch)
     hl.exec_cmd("qs -c launcher")           -- app menu / command palette (~/.config/quickshell/launcher)
-    hl.exec_cmd("qs -c tide")               -- quick settings, glance, notifications, OSD, power menu (~/.config/quickshell/tide)
+    -- quick settings, glance, notifications, OSD, power menu (~/.config/quickshell/tide);
+    -- started again if it stops on its own (journalctl -t qs-keep says how it ended)
+    hl.exec_cmd("~/.config/hypr/scripts/qs-keep.sh tide")
     hl.exec_cmd("qs -c overview")           -- Mission Control (~/.config/quickshell/overview)
     -- Clipboard history for the palette (Super+Shift+V). cliphist skips what password
     -- managers mark as sensitive.
