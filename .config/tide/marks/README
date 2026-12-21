@@ -11,4 +11,5 @@ Spotify (window class Spotify; spotify-launcher, its desktop entry and icon, lin
 Font Awesome brands glyph in Nerd Fonts (U+F1BC).
 Zoom (desktop entry Zoom, icon Zoom, window class zoom): its own app icon's rounded tile in white,
 with the wordmark cut out.
+Calendar (the meeting alerts from waybar/scripts/meeting.py): Lucide's calendar glyph.
 To add an app: drop <window class>.svg (white fill) or .png (white on transparent) in here.

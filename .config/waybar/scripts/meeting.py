@@ -20,9 +20,16 @@ minute; it caches Google for a minute, so this and the glance panel share one fe
 
 Click: the calendar panel (glance.sh), with a Join button while the call is on or about to
 start (quickshell/tide/Glance.qml), which opens it through this script.
+
+A minute before each meeting starts, an alert: a critical notification, so it stays until
+dismissed, plays its sound and comes through Do not disturb (quickshell/tide/Notifications.qml).
+It has a Join button when there's a call; clicking it opens the calendar panel. Waking from
+sleep up to 5 minutes late still alerts ("Started 2 min ago"). Each meeting alerts once, even
+with a bar (and so this script) on each monitor: tide-meeting-alerted.json, under a lock.
     meeting.py              run continuously as a custom module (return-type json)
     meeting.py open URL     open a link and bring it into view (Zoom links in the Zoom app)
 """
+import fcntl
 import html
 import json
 import math
@@ -30,6 +37,7 @@ import os
 import struct
 import subprocess
 import sys
+import threading
 import time
 import zlib
 from datetime import datetime, timedelta
@@ -52,6 +60,10 @@ LABEL_TXT = os.path.join(RUN, "tide-meeting-label.txt")
 RING_PX = 32                    # drawn at 2x: Waybar shows it 16 px wide ("size": 16)
 FILL_OVER = 60 * 60_000         # the ring fills over the last hour before a meeting
 TITLE_MAX = 12
+ALERT_BEFORE = 60_000           # the alert, a minute before the start
+ALERT_LATE = 5 * 60_000         # ...or this late, after a sleep
+ALERTED = os.path.join(RUN, "tide-meeting-alerted.json")
+GLANCE = os.path.expanduser("~/.config/waybar/scripts/glance.sh")
 
 
 def load():
@@ -258,6 +270,70 @@ def open_link(url):
         show_browser(cls, before)
 
 
+def first_alert(e):
+    """True once per meeting across this script's copies (one per bar): it claims the meeting
+    in tide-meeting-alerted.json under a lock."""
+    key = f"{e['start']}|{e['title']}"
+    with open(ALERTED, "a+", encoding="utf-8") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        try:
+            seen = json.loads(f.read() or "{}")
+        except ValueError:
+            seen = {}
+        if key in seen:
+            return False
+        cutoff = time.time() * 1000 - 86_400_000
+        seen = {k: v for k, v in seen.items() if v > cutoff}
+        seen[key] = e["start"]
+        f.seek(0); f.truncate(); f.write(json.dumps(seen))
+        return True
+
+
+def alert_text(e, now):
+    left = e["start"] - now
+    if left > 30_000:
+        when = f"Starts in {math.ceil(left / 60_000)} min"
+    elif left > -60_000:
+        when = "Starting now"
+    else:
+        when = f"Started {math.floor(-left / 60_000)} min ago"
+    body = f"{when}  ·  {clock(e['start'])} – {clock(e['end'])}"
+    # one line: the card shows the body on one
+    if e.get("video") and call_name(e["video"]) != "the call":
+        body += f"  ·  {call_name(e['video'])}"
+    elif not e.get("video") and e.get("location"):
+        body += f"  ·  {e['location']}"
+    return body
+
+
+def alert(e, now):
+    """Show the alert, and act on its buttons. notify-send waits for the answer, so this runs
+    on a thread of its own."""
+    cmd = ["notify-send", "--app-name=Calendar", "--icon=x-office-calendar", "--urgency=critical",
+           "--wait", "--action=default=Open"]
+    if e.get("video"):
+        name = call_name(e["video"])
+        cmd.append("--action=join=" + ("Join" if name == "the call" else f"Join on {name}"))
+    cmd += [e["title"].strip() or "Meeting", alert_text(e, now)]
+    try:
+        out = subprocess.run(cmd, capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return
+    if out == "join":
+        open_link(e["video"])
+    elif out == "default":
+        subprocess.Popen([GLANCE, "meeting"], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def check_alerts(events, now):
+    for e in events:
+        if e.get("meeting") and e["start"] - ALERT_BEFORE <= now < e["start"] + ALERT_LATE \
+                and first_alert(e):
+            threading.Thread(target=alert, args=(e, now), daemon=True).start()
+
+
 def main():
     events, loaded, last = [], 0.0, None
     while True:
@@ -266,7 +342,9 @@ def main():
             if got is not None:
                 events = got
             loaded = time.time()
-        out = json.dumps(render(events, time.time() * 1000))
+        now = time.time() * 1000
+        check_alerts(events, now)
+        out = json.dumps(render(events, now))
         if out != last:
             print(out, flush=True)
             last = out
