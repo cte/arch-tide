@@ -4,7 +4,7 @@
 //
 //   header      battery, then lock / sleep / power menu
 //   tiles       Wi-Fi, Bluetooth, stay awake, power mode, airplane mode, do not disturb;
-//               a tile's chevron opens its list (networks, devices, power modes, how long
+//               a tile's chevron segment opens its list (networks, devices, power modes, how long
 //               to stay awake: until turned off, or 30 min to 4 h, which then turns itself off)
 //   sliders     volume (its chevron opens Sound: output device, microphone level, mute
 //               and input device) and brightness
@@ -477,7 +477,10 @@ Scope {
         font { family: Tide.font; pixelSize: Tide.sizeSmall; weight: Font.Medium }
         MouseArea { id: tbMouse; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: tb.clicked() }
     }
-    component Tile: Rectangle {
+    // A tile toggles its setting. One with a list (networks, devices, power modes) is split in
+    // two, like Windows 11's quick settings: the main segment toggles, and a narrower segment at
+    // its right, 2 px apart, opens the list behind its chevron. Each lights on its own hover.
+    component Tile: Item {
         id: tile
         property bool on: false
         property string icon
@@ -486,55 +489,69 @@ Scope {
         property bool more: false
         signal toggled()
         signal opened()
+        readonly property real radius: 14
+        readonly property real inner: 5           // the corners where the two segments meet
+        function tint(hover) {
+            return on ? Qt.rgba(111/255, 211/255, 238/255, hover ? 0.24 : 0.17)
+                      : Qt.rgba(200/255, 235/255, 245/255, hover ? 0.13 : 0.08);
+        }
         activeFocusOnTab: true
         Keys.onPressed: (ev) => { if (qs.isPress(ev)) { tile.toggled(); ev.accepted = true; } else qs.navKey(tile, ev, false); }
-        Rectangle {        // keyboard focus ring
-            anchors { fill: parent; margins: -3 }
-            radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
-            color: "transparent"; border { color: Tide.accent; width: 2 }
-            visible: !!parent && parent.activeFocus && qs.kbd
-        }
-        height: 56; radius: 14
-        color: on ? Qt.rgba(111/255, 211/255, 238/255, tileMouse.containsMouse ? 0.24 : 0.17)
-                  : Qt.rgba(200/255, 235/255, 245/255, tileMouse.containsMouse ? 0.13 : 0.08)
-        Behavior on color { ColorAnimation { duration: Tide.fast } }
+        height: 56
         Rectangle {
-            id: bubble
-            x: 10; anchors.verticalCenter: parent.verticalCenter
-            width: 34; height: 34; radius: 17
-            color: tile.on ? Tide.accent : Qt.rgba(200/255, 235/255, 245/255, 0.12)
+            id: main
+            anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: tile.more ? side.left : parent.right
+                      rightMargin: tile.more ? 2 : 0 }
+            topLeftRadius: tile.radius; bottomLeftRadius: tile.radius
+            topRightRadius: tile.more ? tile.inner : tile.radius; bottomRightRadius: tile.more ? tile.inner : tile.radius
+            color: tile.tint(mainMouse.containsMouse)
             Behavior on color { ColorAnimation { duration: Tide.fast } }
-            Glyph { anchors.centerIn: parent; name: tile.icon; color: tile.on ? Tide.base : Tide.fg }
+            Rectangle {        // keyboard focus ring
+                anchors { fill: parent; margins: -3 }
+                radius: tile.radius + 3
+                color: "transparent"; border { color: Tide.accent; width: 2 }
+                visible: tile.activeFocus && qs.kbd
+            }
+            Rectangle {
+                id: bubble
+                x: 10; anchors.verticalCenter: parent.verticalCenter
+                width: 34; height: 34; radius: 17
+                color: tile.on ? Tide.accent : Qt.rgba(200/255, 235/255, 245/255, 0.12)
+                Behavior on color { ColorAnimation { duration: Tide.fast } }
+                Glyph { anchors.centerIn: parent; name: tile.icon; color: tile.on ? Tide.base : Tide.fg }
+            }
+            Column {
+                anchors { left: bubble.right; leftMargin: 10; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                Label { width: parent.width; text: tile.title; font.weight: Font.DemiBold }
+                Label { width: parent.width; text: tile.sub; color: Tide.dim; font.pixelSize: 11 }
+            }
+            MouseArea { id: mainMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: tile.toggled() }
         }
-        Column {
-            anchors { left: bubble.right; leftMargin: 10; right: chev.left; rightMargin: 2; verticalCenter: parent.verticalCenter }
-            Label { width: parent.width; text: tile.title; font.weight: Font.DemiBold }
-            Label { width: parent.width; text: tile.sub; color: Tide.dim; font.pixelSize: 11 }
-        }
-        Glyph { id: chev; visible: tile.more; width: tile.more ? 26 : 6; anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter }
-                name: "chevron-right"; color: Tide.faint; font.pixelSize: 14 }
-        MouseArea {
-            id: tileMouse
-            anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-            onClicked: (m) => { if (tile.more && m.x > tile.width - 36) tile.opened(); else tile.toggled(); }
-        }
-        Item {          // the chevron, its own keyboard stop: Enter opens the page
-            id: chevStop
+        Rectangle {     // the list segment, its own keyboard stop: Enter opens the page
+            id: side
             visible: tile.more
             activeFocusOnTab: tile.more
-            anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: 6 }
-            width: 26
-            property real radius: 8
+            anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+            width: 34
+            topRightRadius: tile.radius; bottomRightRadius: tile.radius
+            topLeftRadius: tile.inner; bottomLeftRadius: tile.inner
+            color: tile.tint(sideMouse.containsMouse)
+            Behavior on color { ColorAnimation { duration: Tide.fast } }
             Keys.onPressed: (ev) => {
-                if (qs.isPress(ev)) { qs.opener = chevStop; tile.opened(); qs.opener = chevStop; ev.accepted = true; }
-                else qs.navKey(chevStop, ev, false);
+                if (qs.isPress(ev)) { qs.opener = side; tile.opened(); qs.opener = side; ev.accepted = true; }
+                else qs.navKey(side, ev, false);
             }
             Rectangle {        // keyboard focus ring
-            anchors { fill: parent; margins: -3 }
-            radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
-            color: "transparent"; border { color: Tide.accent; width: 2 }
-            visible: !!parent && parent.activeFocus && qs.kbd
-        }
+                anchors { fill: parent; margins: -3 }
+                radius: tile.radius + 3
+                color: "transparent"; border { color: Tide.accent; width: 2 }
+                visible: side.activeFocus && qs.kbd
+            }
+            Glyph { anchors.centerIn: parent; name: "chevron-right"; font.pixelSize: 14
+                    color: sideMouse.containsMouse ? Tide.fg : Tide.dim }
+            MouseArea { id: sideMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: tile.opened() }
         }
     }
     component Slider: Item {
@@ -578,24 +595,32 @@ Scope {
                 onWheel: (w) => sl.moved(Math.max(0, Math.min(1, sl.value + (w.angleDelta.y > 0 ? 0.05 : -0.05))))
             }
         }
-        Label { id: pct; anchors { right: chev.left; verticalCenter: parent.verticalCenter }
+        Label { id: pct; anchors { right: chev.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                 width: 38; horizontalAlignment: Text.AlignRight; text: Math.round(sl.value * 100) + "%"
                 color: Tide.dim; font.pixelSize: Tide.sizeSmall; font.features: { "tnum": 1 } }
-        Glyph { id: chev; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                width: 24; name: "chevron-right"; color: sl.more ? Tide.faint : "transparent"; font.pixelSize: 14
-                activeFocusOnTab: sl.more && sl.visible
-                property real radius: 8
-                Keys.onPressed: (ev) => {
-                    if (qs.isPress(ev)) { sl.opened(); qs.opener = chev; ev.accepted = true; }
-                    else qs.navKey(chev, ev, false);
-                }
-                Rectangle {        // keyboard focus ring
-            anchors { fill: parent; margins: -3 }
-            radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
-            color: "transparent"; border { color: Tide.accent; width: 2 }
-            visible: !!parent && parent.activeFocus && qs.kbd
+        Rectangle {     // the list segment, as on a tile: its own keyboard stop, Enter opens the page
+            id: chev
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+            width: 30; height: 28; radius: 14     // kept when hidden: the percentages line up
+            visible: sl.more
+            activeFocusOnTab: sl.more && sl.visible
+            color: chevMouse.containsMouse ? Tide.hilite : Tide.control
+            Behavior on color { ColorAnimation { duration: Tide.fast } }
+            Keys.onPressed: (ev) => {
+                if (qs.isPress(ev)) { sl.opened(); qs.opener = chev; ev.accepted = true; }
+                else qs.navKey(chev, ev, false);
+            }
+            Rectangle {        // keyboard focus ring
+                anchors { fill: parent; margins: -3 }
+                radius: 17
+                color: "transparent"; border { color: Tide.accent; width: 2 }
+                visible: chev.activeFocus && qs.kbd
+            }
+            Glyph { anchors.centerIn: parent; name: "chevron-right"; font.pixelSize: 14
+                    color: chevMouse.containsMouse ? Tide.fg : Tide.dim }
+            MouseArea { id: chevMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                        onClicked: sl.opened() }
         }
-                MouseArea { anchors.fill: parent; anchors.margins: -4; enabled: sl.more; cursorShape: Qt.PointingHandCursor; onClicked: sl.opened() } }
     }
     component Row2: Rectangle {     // a row on a list page
         id: r
