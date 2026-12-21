@@ -12,8 +12,10 @@ every calendar ticked in Google Calendar's sidebar, fetched at most once a minut
 ~/.cache/tide/google.json. Left out: events you declined, cancelled ones, and working-location
 entries ("Home", "Office").
 
-    gcal.py login      sign in (again); --no-browser prints the link instead of opening it
-    gcal.py logout     forget the sign-in
+    gcal.py login      sign in, or switch accounts (Google asks which); --no-browser prints
+                       the link instead of opening it
+    gcal.py logout     sign out: revoke Tide's access at Google and forget the sign-in
+    gcal.py account    print the signed-in account
     gcal.py            print the next two days' events, to check it works
 """
 import base64
@@ -39,6 +41,7 @@ MAX_AGE = 60
 SCOPE = "https://www.googleapis.com/auth/calendar.readonly"
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
+REVOKE_URL = "https://oauth2.googleapis.com/revoke"
 API = "https://www.googleapis.com/calendar/v3"
 
 # Video calls found in a location or description, when the event has no conference attached
@@ -65,6 +68,27 @@ def status():
     if not os.path.exists(TOKEN):
         return "signin"
     return "ok"
+
+
+def account():
+    """The signed-in account's address (its primary calendar's id), kept in token.json;
+    looked up once for a sign-in made before Tide recorded it. "" if unknown."""
+    try:
+        with open(TOKEN, encoding="utf-8") as f:
+            tok = json.load(f)
+    except (FileNotFoundError, ValueError):
+        return ""
+    if tok.get("account"):
+        return tok["account"]
+    try:
+        got = api("/calendars/primary", {"fields": "id"}, access_token())
+        with open(TOKEN, encoding="utf-8") as f:
+            tok = json.load(f)              # access_token() may have rewritten it
+        tok["account"] = got.get("id", "")
+        write_private(TOKEN, tok)
+        return tok["account"]
+    except Exception:
+        return ""
 
 
 def client():
@@ -275,12 +299,36 @@ def login(open_browser=True):
     write_private(TOKEN, {"refresh_token": tok.get("refresh_token", ""),
                           "access_token": tok["access_token"],
                           "expires_at": time.time() + int(tok.get("expires_in", 3600))})
+    who = account()
     try:
         os.remove(CACHE)
     except FileNotFoundError:
         pass
-    notify("Google Calendar connected", "Your events show in the glance panel and the bar.")
+    notify("Google Calendar connected", (who + ": y" if who else "Y") + "our events show in the calendar panel and the bar.")
     print("Signed in.")
+
+
+def logout():
+    """Revoke Tide's access at Google (best effort: offline, it's only forgotten here), then
+    delete the sign-in and the cached events."""
+    try:
+        with open(TOKEN, encoding="utf-8") as f:
+            tok = json.load(f)
+        who = tok.get("account", "")
+        token = tok.get("refresh_token") or tok.get("access_token")
+        if token:
+            try:
+                post(REVOKE_URL, {"token": token})
+            except Exception:
+                pass
+    except (FileNotFoundError, ValueError):
+        who = ""
+    for p in (TOKEN, CACHE):
+        try:
+            os.remove(p)
+        except FileNotFoundError:
+            pass
+    notify("Signed out of Google Calendar", who or "Tide no longer reads your calendar.")
 
 
 def notify(title, body):
@@ -293,12 +341,10 @@ def main():
     if cmd == "login":
         login(open_browser="--no-browser" not in sys.argv)
     elif cmd == "logout":
-        for p in (TOKEN, CACHE):
-            try:
-                os.remove(p)
-            except FileNotFoundError:
-                pass
+        logout()
         print("Signed out.")
+    elif cmd == "account":
+        print(account())
     else:
         now = int(time.time() * 1000)
         evs, err = events(now - 86400000, now + 2 * 86400000)

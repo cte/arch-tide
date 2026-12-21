@@ -14,7 +14,7 @@ file; a name after the link is optional. Lines starting with # are skipped.
 Links are fetched at most every 15 minutes (cached in ~/.cache/tide/calendars/); a failed
 fetch keeps the last copy. Prints JSON, from the start of today through the next 35 days,
 soonest first, events already over today included:
-    { configured, google: "off" | "signin" | "ok",
+    { configured, google: "off" | "signin" | "ok", account (the Google address signed in),
       events: [{ title, start, end (ms), allDay, location, calendar,
                  video (a call's link), link (the event in Google Calendar),
                  tentative (not accepted yet), meeting (timed and busy) }],
@@ -131,7 +131,8 @@ def main():
         except Exception as ex:
             errors.append("%s: %s" % (name or os.path.basename(where.split("?")[0]), ex))
     events.sort(key=lambda e: (e["start"], not e["allDay"]))
-    print(json.dumps({"configured": True, "google": google, "events": events[:400], "errors": errors}))
+    who = gcal.account() if google == "ok" else ""
+    print(json.dumps({"configured": True, "google": google, "account": who, "events": events[:400], "errors": errors}))
 
 
 if __name__ == "__main__":

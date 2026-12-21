@@ -72,7 +72,7 @@ mv ~/Downloads/client_secret_*.json ~/.local/share/tide/google/client.json
 ~/.config/quickshell/tide/gcal.py login
 ```
 
-The sign-in opens your browser (or click "Sign in to Google" in the calendar panel). The client and the sign-in stay in `~/.local/share/tide/google/`, outside the repo. Events come from the calendars ticked in Google Calendar's sidebar, refreshed every minute; declined events are left out. iCal links in `~/.local/share/tide/calendars` still work alongside (see `quickshell/tide/agenda.py`).
+The sign-in opens your browser (or click "Sign in to Google" in the calendar panel). Once you're signed in, your account shows beside Today in the calendar panel: click it to open Google Calendar, switch accounts, or sign out (which also revokes Tide's access at Google). The client and the sign-in stay in `~/.local/share/tide/google/`, outside the repo. Events come from the calendars ticked in Google Calendar's sidebar, refreshed every minute; declined events are left out. iCal links in `~/.local/share/tide/calendars` still work alongside (see `quickshell/tide/agenda.py`).
 
 ### Other machines
 

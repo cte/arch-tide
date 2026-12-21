@@ -7,7 +7,9 @@
 //              Scrolls to now on opening. When the day's done (or empty), "Coming up": the
 //              next 6 events, under their days.
 //              Days with events get a dot in the calendar. "Sign in to Google" when
-//              Google Calendar is set up but not signed in (README, "Google Calendar").
+//              Google Calendar is set up but not signed in (README, "Google Calendar");
+//              once signed in, the account beside Today opens a menu: Open Google
+//              Calendar, Switch account, Sign out.
 //   weather    now, today's high and low, and the next 5 hours, from Open-Meteo (free, no key).
 //              The city is searched for in the panel (Open-Meteo's geocoding, as you type)
 //              and kept, with °F/°C,
@@ -47,12 +49,12 @@ Scope {
     function toggle(which) {
         which = which || "calendar";
         if (open && page === which) { close(); return; }
-        page = which; today = new Date(); shift = 0; editing = false;
+        page = which; today = new Date(); shift = 0; editing = false; acctMenu = false;
         if (!open) { open = true; readStats(); readAgenda(); }
     }
     // The city field takes keyboard focus; give it back when editing ends, so Esc works.
     onEditingChanged: if (!editing && open) box.forceActiveFocus()
-    function close() { open = false; editing = false; activity = []; armed = ""; }
+    function close() { open = false; editing = false; activity = []; armed = ""; acctMenu = false; }
 
     IpcHandler {
         target: "glance"
@@ -77,7 +79,8 @@ Scope {
         "battery-charging": 0xE054, "chevron-left": 0xE06E, "chevron-right": 0xE06F,
         "map-pin": 0xE111, "pencil": 0xE1F9, "search": 0xE151, "loader-circle": 0xE10A,
         "arrow-down": 0xE042, "arrow-up": 0xE04A, "gpu": 0xE66A, "x": 0xE1B2,
-        "terminal": 0xE181, "app-window": 0xE426, "cog": 0xE30B
+        "terminal": 0xE181, "app-window": 0xE426, "cog": 0xE30B,
+        "chevron-down": 0xE06D, "log-out": 0xE10E, "arrow-left-right": 0xE24A, "calendar": 0xE063
     })
     function glyph(name) { return String.fromCodePoint(ic[name] || ic["cloud"]); }
 
@@ -173,7 +176,16 @@ Scope {
         return parts.join("  ·  ");
     }
     function openUrl(url) { Quickshell.execDetached(["xdg-open", url]); close(); }
+    // Google account: sign in or switch (gcal.py login: Google asks which account), sign out
+    property bool acctMenu: false
     function signIn() { Quickshell.execDetached([Quickshell.shellDir + "/gcal.py", "login"]); close(); }
+    function signOut() {
+        acctMenu = false;
+        Quickshell.execDetached([Quickshell.shellDir + "/gcal.py", "logout"]);
+        agenda = { configured: true, google: "signin", account: "", events: [], errors: [] };
+        signedOut.restart();
+    }
+    Timer { id: signedOut; interval: 3000; onTriggered: gl.readAgenda() }
 
     Timer {     // roll over at midnight while open
         interval: 60000; running: gl.open; repeat: true
@@ -882,6 +894,7 @@ Scope {
                         spacing: 4
                         // today
                         Item {
+                            z: 5                    // the account menu opens over the list
                             width: parent.width; height: 30
                             Label { x: 4; anchors.verticalCenter: parent.verticalCenter; text: "Today"; font.pixelSize: 15; font.weight: Font.DemiBold }
                             Label { anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter
@@ -890,6 +903,59 @@ Scope {
                                     font.pixelSize: Tide.sizeSmall
                                     MouseArea { id: signMouse; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
                                                 cursorShape: Qt.PointingHandCursor; onClicked: gl.signIn() } }
+                            // the signed-in account; click for Open Google Calendar, Switch account, Sign out
+                            Rectangle {
+                                id: acct
+                                visible: gl.agenda.google === "ok" && !!gl.agenda.account
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                width: acctRow.implicitWidth + 18; height: 26; radius: 13
+                                color: acctMouse.containsMouse || gl.acctMenu ? Tide.control : "transparent"
+                                Row {
+                                    id: acctRow
+                                    anchors.centerIn: parent; spacing: 5
+                                    Label { anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, dayPane.width - 110)
+                                            text: gl.agenda.account || ""; color: Tide.dim; font.pixelSize: Tide.sizeSmall }
+                                    Glyph { anchors.verticalCenter: parent.verticalCenter; name: "chevron-down"; color: Tide.dim; font.pixelSize: 12 }
+                                }
+                                MouseArea { id: acctMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: gl.acctMenu = !gl.acctMenu }
+                            }
+                            Rectangle {
+                                visible: gl.acctMenu && acct.visible
+                                anchors { right: parent.right; top: parent.bottom; topMargin: 4 }
+                                width: 210; height: menuCol.height + 12; radius: Tide.radiusPopover
+                                color: Tide.base; border.color: Tide.edge; border.width: 1
+                                MouseArea { anchors.fill: parent }      // clicks between items stay in the menu
+                                Column {
+                                    id: menuCol
+                                    x: 6; y: 6; width: parent.width - 12
+                                    Repeater {
+                                        model: [{ icon: "calendar", label: "Open Google Calendar", act: "open" },
+                                                { icon: "arrow-left-right", label: "Switch account", act: "switch" },
+                                                { icon: "log-out", label: "Sign out", act: "out" }]
+                                        delegate: Rectangle {
+                                            id: mi
+                                            required property var modelData
+                                            width: menuCol.width; height: 30; radius: Tide.radiusControl
+                                            color: miMouse.containsMouse ? Tide.hilite : "transparent"
+                                            Row {
+                                                x: 8; spacing: 9; anchors.verticalCenter: parent.verticalCenter
+                                                Glyph { name: mi.modelData.icon; font.pixelSize: 14; color: Tide.soft; anchors.verticalCenter: parent.verticalCenter }
+                                                Label { text: mi.modelData.label; font.pixelSize: Tide.sizeSmall; anchors.verticalCenter: parent.verticalCenter }
+                                            }
+                                            MouseArea {
+                                                id: miMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                                onClicked: {
+                                                    const a = mi.modelData.act;
+                                                    if (a === "open") gl.openUrl("https://calendar.google.com/calendar/r?authuser=" + encodeURIComponent(gl.agenda.account));
+                                                    else if (a === "switch") { gl.acctMenu = false; gl.signIn(); }
+                                                    else gl.signOut();
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         Label {
                             x: 4; width: parent.width - 8
