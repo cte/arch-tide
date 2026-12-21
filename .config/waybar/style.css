@@ -52,7 +52,6 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #meeting:hover { background: @hover; }
 #image.meeting { padding: 0; margin-right: 6px; }
 #custom-meeting { padding: 0 8px 0 0; color: @fg-dim; }
-#meeting:hover #custom-meeting { color: @fg; }
 #custom-meeting.soon { color: @accent; }
 #custom-meeting.on { color: @fg; }
 
