@@ -2,7 +2,7 @@
 // Tide's small pop-ups, in one Quickshell process: run with  qs -c tide
 // (Hyprland starts it through hypr/scripts/qs-keep.sh, which restarts it if it dies)
 //   Osd.qml        volume / brightness / mic pill
-//   PowerMenu.qml  power menu (Waybar's power button)
+//   PowerMenu.qml  power menu (quick settings' power button, Super+M, the power key)
 //   BatteryWatch.qml  low-battery warnings at 20, 10 and 5 %
 //   Privacy.qml    which of the mic, camera and screen are in use, for the bar
 //   QuickSettings.qml  quick settings (the bar's system icons)
@@ -38,12 +38,9 @@ ShellRoot {
     FileView { id: barState; path: Quickshell.env("HOME") + "/.config/tide/gen/bar-state.css"; preload: false; printErrors: false }
     function tellBar() {
         const lit = [];
-        if (quick.open)  lit.push("#controls");
+        if (quick.open || (power.open && power.atCorner)) lit.push("#controls");   // the menu came from quick settings
         if (glance.open) lit.push(glance.page === "system" ? "#image.load" : "#clock, #meeting");
-        if (power.open)  lit.push("#power");
         barState.setText(lit.length ? lit.join(", ") + " { background: @hover; }\n"
-                                      // the power icon is dim at rest and brightens on hover
-                                      + (power.open ? "#power #custom-power { color: @fg; }\n" : "")
                                     : "/* No panel open. Written by quickshell/tide/shell.qml */\n");
     }
     Connections { target: quick;  function onOpenChanged() { tellBar(); } }

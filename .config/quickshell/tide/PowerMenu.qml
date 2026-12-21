@@ -1,7 +1,7 @@
 // Power menu: a Tide glass panel like the Cmd+Tab switcher.
 // Open/close: Hyprland custom event "power\ttoggle" (Super+M, the power key) opens it in the
-// middle of the screen; Waybar's power button sends "power\ttoggle\tbar" (scripts/power-menu.sh)
-// and it drops from the button like the other bar panels. Keys: Up/Down, Enter, Esc; or hover and click.
+// middle of the screen; quick settings' power button sends "power\ttoggle\tcorner" and it takes
+// quick settings' place at the top right. Keys: Up/Down, Enter, Esc; or hover and click.
 // Clicking outside the panel closes it. Log out, Restart and Shut down end the session, so they
 // take a second press (Enter or click) within a few seconds, then close apps gracefully first
 // with hyprshutdown, which waits for each app and shows any that won't quit.
@@ -18,7 +18,7 @@ Scope {
     readonly property int iconBox: 20
 
     property bool open: false
-    property bool atBar: false             // opened from the bar's power button
+    property bool atCorner: false          // opened from quick settings, at the top right
     property int  selected: 0
     property var  hoverOrigin: null    // hover selects only after the pointer really moves
 
@@ -37,9 +37,9 @@ Scope {
     ]
     property int armed: -1                 // the row waiting for its second press
 
-    function toggle(fromBar) {
+    function toggle(corner) {
         if (open) { open = false; return; }
-        atBar = !!fromBar;
+        atCorner = !!corner;
         selected = 0; armed = -1; hoverOrigin = null; open = true;
     }
     function run(i) {
@@ -65,7 +65,7 @@ Scope {
         function onRawEvent(event) {
             if (event.name !== "custom") return;
             const f = event.data.trim().split("\t");
-            if (f[0] === "power" && f[1] === "toggle") menu.toggle(f[2] === "bar");
+            if (f[0] === "power" && f[1] === "toggle") menu.toggle(f[2] === "corner");
         }
     }
 
@@ -87,9 +87,9 @@ Scope {
 
         Rectangle {
             id: box
-            // From the bar: under the power button, at the right edge like quick settings
-            x: menu.atBar ? parent.width - width - 12 : Math.round((parent.width - width) / 2)
-            y: menu.atBar ? 8 : Math.round((parent.height - height) / 2)
+            // From quick settings: in its place at the top right
+            x: menu.atCorner ? parent.width - width - 12 : Math.round((parent.width - width) / 2)
+            y: menu.atCorner ? 8 : Math.round((parent.height - height) / 2)
             width: menu.panelWidth
             height: list.height + Tide.pad * 2
             radius: Tide.radiusPanel

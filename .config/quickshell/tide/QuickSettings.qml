@@ -729,7 +729,7 @@ Scope {
                                 RoundButton { icon: "lock"; onClicked: { qs.close(); Quickshell.execDetached(["loginctl", "lock-session"]); } }
                                 RoundButton { icon: "moon"; onClicked: { qs.close(); Quickshell.execDetached(["systemctl", "suspend"]); } }
                                 RoundButton { icon: "power"; danger: true
-                                              onClicked: { qs.close(); Quickshell.execDetached(["hyprctl", "dispatch", 'hl.dsp.event("power\ttoggle")']); } }
+                                              onClicked: { qs.close(); Quickshell.execDetached(["hyprctl", "dispatch", 'hl.dsp.event("power\ttoggle\tcorner")']); } }
                             }
                         }
 

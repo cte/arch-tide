@@ -135,4 +135,4 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Click the next meeting in the bar | Your day; while a call is on or starts within 10 minutes, a Join button tops the list (Enter joins too). Zoom calls open in the Zoom app |
 | Super+Backspace / Return | Dismiss / open the newest notification |
 | Super+Shift+D | Do not disturb |
-| Super+M, power key | Power menu (log out, restart, shut down…) |
+| Super+M, power key, or the power button in quick settings | Power menu (log out, restart, shut down…) |

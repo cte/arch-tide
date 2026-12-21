@@ -31,17 +31,16 @@ tooltip label { color: @fg; padding: 10px 14px; }
     margin: 5px 0 7px;   /* 1px optical lift, like macOS menu-bar text */
     border-radius: 7px;
 }
-.modules-left  { margin-left: 7px; }   /* first dot sits 16px in, matching power on the right */
-.modules-right { margin-right: 6px; }
+.modules-left  { margin-left: 7px; }   /* first dash sits 16px in, matching the glyph on the right */
+.modules-right { margin-right: 8px; }  /* the quick-settings glyph sits 16px in */
 
 /* Icons are Lucide: outlines with one line weight (ttf-lucide-font). Text sharing a module,
    like the battery's percentage when low, falls back to Noto Sans. */
 #custom-recording, #custom-apps, #custom-privacy, #custom-dnd, #custom-awake, #pulseaudio, #network, #custom-vpn,
-#power-profiles-daemon, #custom-airplane, #battery, #custom-control, #custom-power {
+#power-profiles-daemon, #custom-airplane, #battery, #custom-control {
     font-family: "lucide", "Noto Sans", sans-serif;
 }
 
-#custom-power { color: @fg-dim; font-size: 16px; }
 /* Clock and graphs: each its own hover wash, since each opens its own panel. The clock is a
    group of one (config.jsonc), its padding on the text inside, so the wash fills the block. */
 #clock { padding: 0; }
@@ -56,8 +55,6 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #meeting:hover #custom-meeting { color: @fg; }
 #custom-meeting.soon { color: @accent; }
 #custom-meeting.on { color: @fg; }
-#power:hover { background: @hover; }   /* the group around the icon: see config.jsonc */
-#power:hover #custom-power { color: @fg; }
 
 /* Workspaces: hairline dashes; the active one is longer, teal, softly glowing.
    Each button is an invisible target the full height of the bar, covering the gaps
@@ -73,7 +70,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
     box-shadow: none;
     border-radius: 0;
 }
-#workspaces button:first-child { padding-left: 9px; }   /* first dash 16px in, matching power on the right */
+#workspaces button:first-child { padding-left: 9px; }   /* first dash 16px in, matching the glyph on the right */
 #workspaces button:last-child  { padding-right: 9px; }
 #workspaces button:hover { background: none; box-shadow: none; text-shadow: none; }
 #workspaces button label {
@@ -125,7 +122,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #battery.warning:not(.charging) { color: @warn; }
 #battery.critical:not(.charging) { color: @fg; background: alpha(@crit, 0.55); }
 
-/* Dots between the workspaces and the app tray, and before power: 3px across, with room on both
+/* The dot between the workspaces and the app tray: 3px across, with room on both
    sides so a hover wash never crowds them. A gradient, so the dot sits exactly on the
    icons' centre line at any scale. */
 #custom-dot {
