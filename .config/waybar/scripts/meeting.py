@@ -21,11 +21,14 @@ minute; it caches Google for a minute, so this and the glance panel share one fe
 Click: the calendar panel (glance.sh), with a Join button while the call is on or about to
 start (quickshell/tide/Glance.qml), which opens it through this script.
 
-A minute before each meeting starts, an alert: a critical notification, so it stays until
-dismissed, plays its sound and comes through Do not disturb (quickshell/tide/Notifications.qml).
-It has a Join button when there's a call; clicking it opens the calendar panel. Waking from
-sleep up to 5 minutes late still alerts ("Started 2 min ago"). Each meeting alerts once, even
-with a bar (and so this script) on each monitor: tide-meeting-alerted.json, under a lock.
+Two alerts before each meeting (quickshell/tide/Notifications.qml), both with a Join button
+when there's a call, and opening the calendar panel when clicked; both come through Do not
+disturb (Calendar is one of its allowed apps):
+    5 minutes before   a heads-up: a soft chime, and the card leaves after 20 s
+    1 minute before    critical, so it stays until dismissed, with the warning sound. Waking
+                       from sleep up to 5 minutes late still alerts ("Started 2 min ago").
+Each alert comes once per meeting, even with a bar (and so this script) on each monitor:
+tide-meeting-alerted.json, under a lock.
     meeting.py              run continuously as a custom module (return-type json)
     meeting.py open URL     open a link and bring it into view (Zoom links in the Zoom app)
 """
@@ -60,6 +63,7 @@ LABEL_TXT = os.path.join(RUN, "tide-meeting-label.txt")
 RING_PX = 32                    # drawn at 2x: Waybar shows it 16 px wide ("size": 16)
 FILL_OVER = 60 * 60_000         # the ring fills over the last hour before a meeting
 TITLE_MAX = 12
+HEADS_UP = 5 * 60_000           # the heads-up, 5 minutes before the start
 ALERT_BEFORE = 60_000           # the alert, a minute before the start
 ALERT_LATE = 5 * 60_000         # ...or this late, after a sleep
 ALERTED = os.path.join(RUN, "tide-meeting-alerted.json")
@@ -270,10 +274,12 @@ def open_link(url):
         show_browser(cls, before)
 
 
-def first_alert(e):
-    """True once per meeting across this script's copies (one per bar): it claims the meeting
-    in tide-meeting-alerted.json under a lock."""
+def first_alert(e, stage):
+    """True once per meeting and stage across this script's copies (one per bar): it claims
+    them in tide-meeting-alerted.json under a lock."""
     key = f"{e['start']}|{e['title']}"
+    if stage == "soon":
+        key = "soon|" + key
     with open(ALERTED, "a+", encoding="utf-8") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
@@ -307,11 +313,16 @@ def alert_text(e, now):
     return body
 
 
-def alert(e, now):
+def alert(e, now, stage):
     """Show the alert, and act on its buttons. notify-send waits for the answer, so this runs
     on a thread of its own."""
-    cmd = ["notify-send", "--app-name=Calendar", "--icon=x-office-calendar", "--urgency=critical",
+    cmd = ["notify-send", "--app-name=Calendar", "--icon=x-office-calendar",
            "--wait", "--action=default=Open"]
+    if stage == "soon":
+        cmd += ["--urgency=normal", "--expire-time=20000",
+                "--hint=string:sound-name:message-new-instant"]
+    else:
+        cmd += ["--urgency=critical"]
     if e.get("video"):
         name = call_name(e["video"])
         cmd.append("--action=join=" + ("Join" if name == "the call" else f"Join on {name}"))
@@ -327,11 +338,23 @@ def alert(e, now):
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def alert_stage(e, now):
+    """Which alert is due for this meeting now, if any. Past the minute mark only the main
+    alert is due, so waking from sleep late doesn't show both."""
+    if not e.get("meeting"):
+        return None
+    if e["start"] - ALERT_BEFORE <= now < e["start"] + ALERT_LATE:
+        return "start"
+    if e["start"] - HEADS_UP <= now < e["start"] - ALERT_BEFORE:
+        return "soon"
+    return None
+
+
 def check_alerts(events, now):
     for e in events:
-        if e.get("meeting") and e["start"] - ALERT_BEFORE <= now < e["start"] + ALERT_LATE \
-                and first_alert(e):
-            threading.Thread(target=alert, args=(e, now), daemon=True).start()
+        stage = alert_stage(e, now)
+        if stage and first_alert(e, stage):
+            threading.Thread(target=alert, args=(e, now, stage), daemon=True).start()
 
 
 def main():

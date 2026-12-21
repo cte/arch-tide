@@ -132,7 +132,7 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Click what's playing in the bar | Quick settings, with the player: cover, seek bar, back / play / next; click the cover or title to bring the player forward. Middle-click the bar's title to play or pause |
 | Super+N, or click the clock | Calendar: the month, the weather, and today's events from Google Calendar (click one to open it; Join on a call that's on or about to start) |
 | Click the sparklines | System: CPU, GPU, memory, disk and network, and the processes using the most CPU or memory, measured as btop does (click one to switch to its app; Quit on hover, click twice) |
-| Click the next meeting in the bar | Your day; while a call is on or starts within 10 minutes, a Join button tops the list (Enter joins too). Zoom calls open in the Zoom app. A minute before each meeting, an alert that stays until you dismiss it, sounds, comes through Do not disturb, and has its own Join button |
+| Click the next meeting in the bar | Your day; while a call is on or starts within 10 minutes, a Join button tops the list (Enter joins too). Zoom calls open in the Zoom app. A heads-up with a soft chime 5 minutes before each meeting; a minute before, an alert that stays until you dismiss it, sounds, comes through Do not disturb, and has its own Join button (both alerts do) |
 | Super+Backspace / Return | Dismiss / open the newest notification |
 | Super+Shift+D | Do not disturb |
 | Super+M, power key, or the power button in quick settings | Power menu (log out, restart, shut down…) |
