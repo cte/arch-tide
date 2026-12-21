@@ -24,8 +24,8 @@ framework-system
 fzf
 ghostty
 git
-git-lfs
 github-cli
+git-lfs
 gpu-screen-recorder
 grim
 gvfs
@@ -41,6 +41,7 @@ imagemagick
 inotify-tools
 jq
 libghostty-vt
+libnotify
 linux
 linux-firmware
 man-db
@@ -50,8 +51,8 @@ moonlight-qt
 nano
 ncdu
 neovim
-network-manager-applet
 networkmanager
+network-manager-applet
 noto-fonts
 noto-fonts-cjk
 noto-fonts-emoji
