@@ -77,7 +77,7 @@ Scope {
         "cloud-fog": 0xE214, "cloud-drizzle": 0xE08A, "cloud-rain": 0xE08E, "cloud-snow": 0xE090,
         "cloud-lightning": 0xE08C, "cloud-hail": 0xE08B, "snowflake": 0xE165,
         "cpu": 0xE0A9, "memory-stick": 0xE445, "hard-drive": 0xE0ED, "battery-medium": 0xE057,
-        "battery-charging": 0xE054, "chevron-left": 0xE06E, "chevron-right": 0xE06F,
+        "battery-charging": 0xE054, "video": 0xE1A5, "chevron-left": 0xE06E, "chevron-right": 0xE06F,
         "map-pin": 0xE111, "pencil": 0xE1F9, "search": 0xE151, "loader-circle": 0xE10A,
         "arrow-down": 0xE042, "arrow-up": 0xE04A, "gpu": 0xE66A, "x": 0xE1B2,
         "terminal": 0xE181, "app-window": 0xE426, "cog": 0xE30B,
@@ -129,6 +129,16 @@ Scope {
         }
         return rows;
     }
+    // The call to join: one that's on or starts within 10 minutes; one starting within 5 wins
+    // over one that's on, as in the bar (waybar/scripts/meeting.py)
+    readonly property var liveCall: {
+        const t = nowMs;
+        const calls = agenda.events.filter(e => e.video && !e.allDay && e.end > t && e.start - t < 10 * 60000);
+        const next = calls.filter(e => e.start > t), on = calls.filter(e => e.start <= t);
+        if (next.length && next[0].start - t <= 5 * 60000) return next[0];
+        return on.length ? on[0] : next.length ? next[0] : null;
+    }
+    function joinLive() { if (liveCall) openUrl(liveCall.video); }
     // Once today's last timed event is over, or there's none: the next 6 events, under their days
     readonly property bool dayDone: !agenda.events.some(e => !e.allDay && e.start < dayEnd && e.end > nowMs)
     readonly property var upcoming: {
@@ -669,6 +679,7 @@ Scope {
             focus: gl.open
 
             Keys.onEscapePressed: { if (gl.editing) gl.editing = false; else gl.close(); }
+            Keys.onReturnPressed: if (gl.page === "calendar") gl.joinLive()   // Enter joins the call on the card
             MouseArea { anchors.fill: parent }           // clicks on the panel don't close it
 
             Column {
@@ -963,6 +974,47 @@ Scope {
                                 }
                             }
                         }
+                        // The call that's on or about to start, with a Join button (Enter joins too)
+                        Rectangle {
+                            id: liveCard
+                            readonly property var e: gl.liveCall
+                            readonly property bool on: !!e && e.start <= gl.nowMs
+                            visible: !!e
+                            width: parent.width; height: 54
+                            radius: Tide.radiusControl
+                            color: Tide.control
+                            border.width: 1; border.color: on ? Tide.accentLine : Tide.edge
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: gl.joinLive() }
+                            Column {
+                                x: 12; anchors.verticalCenter: parent.verticalCenter
+                                width: parent.width - x - joinBtn.width - 22; spacing: 2
+                                Label { width: parent.width; elide: Text.ElideRight; text: liveCard.e ? liveCard.e.title : ""
+                                        font.pixelSize: Tide.sizeSmall; font.weight: Font.DemiBold }
+                                Label {
+                                    width: parent.width; elide: Text.ElideRight; color: Tide.soft; font.pixelSize: 11
+                                    font.features: { "tnum": 1 }
+                                    text: !liveCard.e ? ""
+                                          : (liveCard.on ? "Now · ends " + Tide.time(new Date(liveCard.e.end))
+                                             : "Starts in " + Math.max(1, Math.ceil((liveCard.e.start - gl.nowMs) / 60000)) + " min · "
+                                               + Tide.time(new Date(liveCard.e.start)))
+                                            + "  ·  " + gl.callName(liveCard.e.video)
+                                }
+                            }
+                            Rectangle {
+                                id: joinBtn
+                                anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                width: joinRow.implicitWidth + 26; height: 30; radius: 15
+                                color: joinMouse.containsMouse ? Qt.lighter(Tide.accent, 1.12) : Tide.accent
+                                Row {
+                                    id: joinRow; anchors.centerIn: parent; spacing: 6
+                                    Glyph { name: "video"; font.pixelSize: 14; color: Tide.base; anchors.verticalCenter: parent.verticalCenter }
+                                    Label { text: "Join"; font.pixelSize: Tide.sizeSmall; font.weight: Font.DemiBold; color: Tide.base
+                                            anchors.verticalCenter: parent.verticalCenter }
+                                }
+                                MouseArea { id: joinMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                            onClicked: gl.joinLive() }
+                            }
+                        }
                         Label {
                             x: 4; width: parent.width - 8
                             visible: text !== ""
@@ -1083,7 +1135,7 @@ Scope {
                                 }
                                 Rectangle {
                                     id: join
-                                    visible: er.joinable
+                                    visible: er.joinable && er.e !== gl.liveCall
                                     anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
                                     width: joinLabel.implicitWidth + 18; height: 22; radius: 11
                                     color: er.on ? Tide.accent : Tide.control

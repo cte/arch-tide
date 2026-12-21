@@ -18,10 +18,10 @@ that aren't focus time or out of office; all-day events don't count. The events 
 quickshell/tide/agenda.py (Google Calendar through gcal.py, and iCal calendars), read once a
 minute; it caches Google for a minute, so this and the glance panel share one fetch.
 
-Click: join the call (Google Meet, Zoom, Teams...) or, without one, open the glance panel
-and its Today list. Right-click: the glance panel.
-    meeting.py          run continuously as a custom module (return-type json)
-    meeting.py join     the click
+Click: the calendar panel (glance.sh), with a Join button while the call is on or about to
+start (quickshell/tide/Glance.qml), which opens it through this script.
+    meeting.py              run continuously as a custom module (return-type json)
+    meeting.py open URL     open a link and bring it into view (Zoom links in the Zoom app)
 """
 import html
 import json
@@ -36,7 +36,6 @@ from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 AGENDA = os.path.expanduser("~/.config/quickshell/tide/agenda.py")
-GLANCE = os.path.expanduser("~/.config/waybar/scripts/glance.sh")
 LOOKAHEAD = 3 * 3600_000
 SOON = 5 * 60_000
 REFRESH = 60
@@ -184,7 +183,7 @@ def render(events, now):
     tip = f"{e['title']}\n{clock(e['start'])} – {clock(e['end'])}"
     if e.get("location") and not e["location"].startswith("http"):
         tip += f"\n{e['location']}"
-    tip += f"\nClick to join on {call_name(e['video'])}" if e.get("video") else "\nClick to see your day"
+    tip += f"\nClick to see your day and join on {call_name(e['video'])}" if e.get("video") else "\nClick to see your day"
     return {"text": text, "tooltip": html.escape(tip), "class": mode}
 
 
@@ -238,20 +237,10 @@ def show_browser(cls, before):
             return
 
 
-def join():
-    """Click: open the call; without a call link, open the calendar panel."""
-    events = load() or []
-    e, _ = pick(events, time.time() * 1000)
-    if e and e.get("video"):
-        open_link(e["video"])
-    else:
-        subprocess.Popen([GLANCE], start_new_session=True)
-
-
 def open_link(url):
     """Open a link and bring it into view: Zoom meetings in the Zoom app when it's installed,
     anything else in the browser, switching to the browser's window if it was elsewhere.
-    Also `meeting.py open URL`, which the calendar panel uses for its links."""
+    This is `meeting.py open URL`, which the calendar panel uses for its links."""
     app = zoom_app(url)
     if app:
         subprocess.Popen(["xdg-open", app], start_new_session=True,
@@ -286,9 +275,7 @@ def main():
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["join"]:
-            join()
-        elif sys.argv[1:2] == ["open"] and len(sys.argv) == 3:
+        if sys.argv[1:2] == ["open"] and len(sys.argv) == 3:
             open_link(sys.argv[2])
         else:
             main()

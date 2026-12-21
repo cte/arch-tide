@@ -39,7 +39,7 @@ ShellRoot {
     function tellBar() {
         const lit = [];
         if (quick.open)  lit.push("#controls");
-        if (glance.open) lit.push(glance.page === "system" ? "#image.load" : "#clock");
+        if (glance.open) lit.push(glance.page === "system" ? "#image.load" : "#clock, #meeting");
         if (power.open)  lit.push("#power");
         barState.setText(lit.length ? lit.join(", ") + " { background: @hover; }\n"
                                       // the power icon is dim at rest and brightens on hover

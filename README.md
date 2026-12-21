@@ -132,7 +132,7 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Super+A, or click the glyph beside the battery | Quick settings (scroll over the glyph for volume) |
 | Super+N, or click the clock | Calendar: the month, the weather, and today's events from Google Calendar (click one to open it; Join on a call that's on or about to start) |
 | Click the sparklines | System: CPU, GPU, memory, disk and network, and the processes using the most CPU or memory, measured as btop does (click one to switch to its app; Quit on hover, click twice) |
-| Click the next meeting in the bar | Join its call; without one, see your day |
+| Click the next meeting in the bar | Your day; while a call is on or starts within 10 minutes, a Join button tops the list (Enter joins too). Zoom calls open in the Zoom app |
 | Super+Backspace / Return | Dismiss / open the newest notification |
 | Super+Shift+D | Do not disturb |
 | Super+M, power key | Power menu (log out, restart, shut down…) |

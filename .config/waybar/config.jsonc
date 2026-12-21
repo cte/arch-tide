@@ -87,7 +87,8 @@
         "on-click": "~/.config/waybar/scripts/glance.sh"
     },
     // The next meeting and how long until it starts, from Google Calendar (and iCal calendars);
-    // hidden when nothing's coming up. Click to join the call, or see your day without one.
+    // hidden when nothing's coming up. Click (or right-click) for the calendar panel, which has
+    // a Join button while the call is on or about to start.
     // A ring that fills over the hour before it (drawn by meeting.py), then a short title and
     // the countdown; one block with one hover wash.
     "group/meeting": {
@@ -98,14 +99,14 @@
         "exec": "cat \"$XDG_RUNTIME_DIR/tide-meeting.txt\" 2>/dev/null",
         "size": 16,
         "interval": 5,
-        "on-click": "~/.config/waybar/scripts/meeting.py join",
+        "on-click": "~/.config/waybar/scripts/glance.sh",
         "on-click-right": "~/.config/waybar/scripts/glance.sh"
     },
     "custom/meeting": {
         "exec": "~/.config/waybar/scripts/meeting.py",
         "return-type": "json",
         "restart-interval": 5,
-        "on-click": "~/.config/waybar/scripts/meeting.py join",
+        "on-click": "~/.config/waybar/scripts/glance.sh",
         "on-click-right": "~/.config/waybar/scripts/glance.sh"
     },
     // CPU and memory over the last minute, as two sparklines in faint tracks; hover for
