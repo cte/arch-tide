@@ -61,7 +61,9 @@ Scope {
                watchChanges: true; onFileChanged: reload() }
     FileView { id: meetingFile; path: bh.run + "/tide-meeting-label.txt"; printErrors: false
                watchChanges: true; onFileChanged: reload() }
-    function parts(f) { const t = f.loaded ? f.text().split("\t") : []; return t.length === 2 ? t : ["", ""]; }
+    // "text<TAB>text<TAB>width": the width is Pango's, as Waybar lays the label out
+    // (waybar/scripts/textwidth.py); without it, Qt's measure, scaled to Pango's.
+    function parts(f) { const t = f.loaded ? f.text().trim().split("\t") : []; return t.length >= 2 ? t : ["", ""]; }
     readonly property var clockParts: parts(clockFile)
     readonly property var meetingParts: parts(meetingFile)
     TextMetrics { id: mDate;  font: barFont.font; text: bh.clockParts[0] }
@@ -72,9 +74,12 @@ Scope {
     Text { id: barNum;  visible: false; font.family: barFont.font.family; font.pixelSize: 13; font.weight: 500; font.features: { "tnum": 1 } }
     // module padding 10 + 10; the meeting group: 8 + ring 16 + 6 + text + 8 + 2; 2 between
     readonly property real textScale: 0.9725
-    readonly property real clockWidth: Math.ceil((mDate.advanceWidth + mTime.advanceWidth) * textScale) + 20
-    readonly property real meetingWidth: meetingParts[0] ? Math.ceil((mTitle.advanceWidth + mLeft.advanceWidth) * textScale) + 40 : 0
-    readonly property real centreWidth: clockWidth + (meetingWidth ? 2 + meetingWidth : 0)
+    function textWidth(p, a, b) { return +p[2] > 0 ? +p[2] : Math.ceil((a.advanceWidth + b.advanceWidth) * textScale); }
+    readonly property real clockWidth: textWidth(clockParts, mDate, mTime) + 20
+    readonly property real meetingWidth: meetingParts[0] ? textWidth(meetingParts, mTitle, mLeft) + 40 : 0
+    // With no meeting, the meeting group stays in Waybar's row: 1px wide (the ring's empty
+    // box), 2px from the clock.
+    readonly property real centreWidth: clockWidth + 2 + (meetingWidth || 1)
 
     // ---- the right: battery's percentage shows at 25 % and below (config.jsonc) ----------
     readonly property var battery: UPower.displayDevice

@@ -46,6 +46,8 @@ import zlib
 from datetime import datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
+import textwidth
+
 AGENDA = os.path.expanduser("~/.config/quickshell/tide/agenda.py")
 LOOKAHEAD = 3 * 3600_000
 SOON = 5 * 60_000
@@ -157,7 +159,8 @@ labelled = None
 
 
 def show_label(label):
-    """Write the plain text for BarHover.qml, only when it changes."""
+    """Write the plain text ("title<TAB>when<TAB>width", the width from textwidth.py) for
+    BarHover.qml, only when it changes."""
     global labelled
     if label != labelled:
         labelled = label
@@ -194,8 +197,9 @@ def render(events, now):
     t = e["title"].strip()
     title = t if len(t) <= TITLE_MAX else t[:TITLE_MAX - 1].rstrip() + "…"
     when = f"{dur(e['end'] - now)} left" if mode == "on" else f"in {dur(e['start'] - now)}"
-    show_label(f"{title}\t{when}")
     text = f"{html.escape(title)}<span alpha='{DIM}' font_features='tnum'>  {when}</span>"
+    w = textwidth.width(text)
+    show_label(f"{title}\t{when}" + (f"\t{w}" if w else ""))
     tip = f"{e['title']}\n{clock(e['start'])} – {clock(e['end'])}"
     if e.get("location") and not e["location"].startswith("http"):
         tip += f"\n{e['location']}"

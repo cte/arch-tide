@@ -7,14 +7,17 @@ drops "Fri".
 Waybar's own clock always pads hours and days with a zero ("01:51", "Dec 05"), so this
 script writes the text instead. Runs continuously as a custom module (return-type json).
 Clicking the clock opens the glance panel (quickshell/tide/Glance.qml), which has the calendar.
-It also writes the text, without markup, to $XDG_RUNTIME_DIR/tide-clock.txt ("date<TAB>time"):
-quickshell/tide/BarHover.qml measures it to find the clock in the bar.
+It also writes the text, without markup, and its width in the bar (textwidth.py) to
+$XDG_RUNTIME_DIR/tide-clock.txt ("date<TAB>time<TAB>width"): quickshell/tide/BarHover.qml
+finds the clock in the bar with it.
 """
 import json
 import os
 import sys
 import time
 from datetime import datetime
+
+import textwidth
 
 # Colours from Tide's tokens (~/.config/tide/tide.toml -> gen/tide.json)
 with open(os.path.expanduser("~/.config/tide/gen/tide.json"), encoding="utf-8") as f:
@@ -47,12 +50,15 @@ def text(now):
 def main():
     last = None
     while True:
-        out = json.dumps({"text": text(datetime.now())})
+        now = datetime.now()
+        markup = text(now)
+        out = json.dumps({"text": markup})
         if out != last:
             print(out, flush=True)
             last = out
+            w = textwidth.width(markup)
             with open(PLAIN, "w", encoding="utf-8") as f:
-                f.write("\t".join(parts(datetime.now())))
+                f.write("\t".join(parts(now) + ((str(w),) if w else ())))
         time.sleep(1.0 - (time.time() % 1.0) + 0.01)  # wake just after the next second
 
 

@@ -55,9 +55,12 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #custom-clock { padding: 0 10px; }
 /* Next meeting: ring and title as one block (group/meeting). Dim until 5 minutes before,
    then the accent; brighter while it's on. The ring's colours are drawn by meeting.py. */
-#meeting { padding: 0 2px 0 8px; }
-#image.meeting { padding: 0; margin-right: 6px; }
-#custom-meeting { padding: 0 8px 0 0; color: @fg-dim; }
+/* The spacing sits on the ring and title, not the group, so with no meeting the empty group
+   takes no room and the clock stays where Tide's highlight is drawn (BarHover.qml). */
+#meeting { padding: 0; }
+#image.meeting { padding: 0; margin: 0; }
+#image.meeting image { margin: 0 6px 0 8px; }   /* the inner image, which hides with no meeting */
+#custom-meeting { padding: 0 10px 0 0; color: @fg-dim; }
 #custom-meeting.soon { color: @accent; }
 #custom-meeting.on { color: @fg; }
 
@@ -173,3 +176,11 @@ menu menuitem check, menu menuitem radio { min-width: 14px; min-height: 14px; ma
 menu menuitem check { border-radius: 4px; }
 menu menuitem radio { border-radius: 100px; }
 menu menuitem arrow { min-width: 16px; min-height: 16px; }
+
+
+
+
+
+
+
+
