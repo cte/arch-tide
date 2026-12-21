@@ -8,8 +8,8 @@
 //   clock then the next meeting, centred together, so the clock moves as the meeting's text
 //   changes. Their texts come from the scripts that write them (tide-clock.txt,
 //   tide-meeting-label.txt) and are measured here in the bar's font. On the right, power is
-//   the last 46 px; battery and quick settings end 70 px from the edge, 31 px an icon (more when
-//   the battery shows its percentage); the graphs are the 72 px before them.
+//   the last 46 px; the power mode, battery and quick settings end 70 px from the edge, 31 px
+//   an icon (more when the battery shows its percentage); the graphs are the 72 px before them.
 
 import QtQuick
 import Quickshell
@@ -66,7 +66,10 @@ Scope {
                                        && battery.state !== UPowerDeviceState.FullyCharged
     TextMetrics { id: mPct; font.family: "Noto Sans"; font.pixelSize: 13; font.weight: 500; text: " " + Math.round(bh.batteryPct) + "%" }
     readonly property bool hasBattery: !!battery && battery.isLaptopBattery      // vega has none
-    readonly property real controlsWidth: 4 + 31 * (hasBattery ? 2 : 1) + (batteryLow ? Math.ceil(mPct.advanceWidth) : 0)
+    // the power mode's icon shows beside the battery unless it's balanced
+    readonly property bool modeShown: PowerProfiles.profile !== PowerProfile.Balanced
+    readonly property real controlsWidth: 4 + 31 * (1 + (hasBattery ? 1 : 0) + (modeShown ? 1 : 0))
+                                          + (batteryLow ? Math.ceil(mPct.advanceWidth) : 0)
 
     PanelWindow {
         id: strip

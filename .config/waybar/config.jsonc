@@ -25,8 +25,8 @@
     ],
     // Like macOS's menu bar: no row of system icons. Battery and the quick-settings glyph
     // stay; anything else shows only while it's on or wrong (the microphone in use, Do not
-    // disturb, Stay awake, airplane mode, no network, muted, a power mode other than
-    // balanced), left of the CPU/memory graphs so the graphs and controls keep their place.
+    // disturb, Stay awake, airplane mode, no network, muted), left of the CPU/memory graphs.
+    // A power mode other than balanced shows beside the battery, in the controls block.
     "modules-right": [
         "custom/recording",
         "group/alerts",
@@ -43,15 +43,14 @@
             "custom/awake",
             "custom/airplane",
             "network",
-            "pulseaudio",
-            "power-profiles-daemon"
+            "pulseaudio"
         ]
     },
-    // Battery and the quick-settings glyph hover as one block, like macOS's Control Center.
-    // Scrolling over them sets the volume.
+    // The power mode (only when not balanced), battery and the quick-settings glyph hover as
+    // one block, like macOS's Control Center. Scrolling over the glyph sets the volume.
     "group/controls": {
         "orientation": "horizontal",
-        "modules": [ "battery", "custom/control" ]
+        "modules": [ "power-profiles-daemon", "battery", "custom/control" ]
     },
     "custom/control": {
         "format": "\ue29a",
