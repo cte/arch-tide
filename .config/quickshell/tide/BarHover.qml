@@ -1,8 +1,10 @@
 // The bar while a panel is open, as with macOS's menu bar: a clear strip over the bar lights
 // the block that opened the panel (the clock, the next meeting, the graphs, or battery and
 // quick settings), and moving the pointer onto another of those blocks opens its panel instead.
-// Clicking the open panel's block closes it. Everything else in the bar (workspaces, the app
-// tray, the alert icons) still reaches Waybar.
+// Clicking the open panel's block closes it, and the block stays lit, as hovered, until the
+// pointer leaves it: Waybar can't see the pointer until the strip goes, and lights its hover a
+// frame or two late, so letting go at once made the block flicker. Everything else in the bar
+// (workspaces, the app tray, the alert icons) still reaches Waybar.
 //   Waybar takes no outside requests to restyle a block, so the light is drawn here, in
 //   Waybar's hover colour and shape (5 px from the top, 28 tall, radius 7), at the blocks'
 //   places, measured from the bar (keep them in step with waybar/style.css and config.jsonc):
@@ -34,6 +36,9 @@ Scope {
     readonly property string current: quick.open ? "quick"
         : glance.open ? (glance.page === "calendar" && glance.opener === "meeting" ? "meeting" : glance.page)
         : power.open ? "power" : ""
+    // the block a click just closed, still under the pointer (see above)
+    property string linger: ""
+    onCurrentChanged: if (current !== "") linger = ""
 
     function pick(which) {
         if (which === current) return;
@@ -85,7 +90,7 @@ Scope {
 
     PanelWindow {
         id: strip
-        visible: bh.current !== ""
+        visible: bh.current !== "" || bh.linger !== ""
         screen: {
             const m = Hyprland.focusedMonitor;
             for (const s of Quickshell.screens) if (m && s.name === m.name) return s;
@@ -95,15 +100,19 @@ Scope {
         implicitHeight: bh.barHeight
         exclusionMode: ExclusionMode.Ignore                 // over the bar, not below it
         color: "transparent"
-        mask: Region { Region { item: zClock } Region { item: zMeeting } Region { item: zGraphs } Region { item: zQuick } }
+        function zone(n) { return ({ calendar: zClock, meeting: zMeeting, system: zGraphs, quick: zQuick })[n] || null; }
+        // while lingering, only that block takes the pointer; the rest of the bar is Waybar's
+        mask: bh.current !== "" ? allZones : lingerZone
+        Region { id: allZones; Region { item: zClock } Region { item: zMeeting } Region { item: zGraphs } Region { item: zQuick } }
+        Region { id: lingerZone; item: strip.zone(bh.linger) }
         WlrLayershell.namespace: "tide-barhover"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
         // the open panel's block, lit as Waybar lights a hovered one
         Rectangle {
-            readonly property Item block: ({ calendar: zClock, meeting: zMeeting, system: zGraphs, quick: zQuick,
-                                             power: power.atCorner ? zQuick : null })[bh.current] || null
+            readonly property Item block: bh.current === "power" ? (power.atCorner ? zQuick : null)
+                                        : strip.zone(bh.current || bh.linger)
             visible: block !== null
             x: block ? block.x : 0; width: block ? block.width : 0
             y: 5; height: 28; radius: 7
@@ -119,8 +128,15 @@ Scope {
         id: z
         property string name
         height: bh.barHeight
-        HoverHandler { cursorShape: Qt.PointingHandCursor
-                       onHoveredChanged: if (hovered) bh.pick(z.name) }
-        TapHandler { onTapped: if (bh.current === z.name) bh.closeCurrent(); else bh.pick(z.name) }
+        HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor
+                       onHoveredChanged: if (!hovered && bh.linger === z.name) bh.linger = "";
+                                         else if (hovered && bh.current !== "") bh.pick(z.name) }
+        TapHandler {
+            onTapped: {
+                if (bh.current !== z.name) { bh.linger = ""; bh.pick(z.name); return; }
+                bh.linger = hover.hovered ? z.name : "";
+                bh.closeCurrent();
+            }
+        }
     }
 }
