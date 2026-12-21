@@ -26,16 +26,22 @@ Scope {
     required property var power
     readonly property int barHeight: 40
     readonly property string run: Quickshell.env("XDG_RUNTIME_DIR")
-    readonly property string current: quick.open ? "quick" : glance.open ? glance.page : power.open ? "power" : ""
+    // the open panel, by the block that opened it ("meeting" is the calendar opened from it)
+    readonly property string current: quick.open ? "quick"
+        : glance.open ? (glance.page === "calendar" && glance.opener === "meeting" ? "meeting" : glance.page)
+        : power.open ? "power" : ""
 
     function pick(which) {
         if (which === current) return;
         if (which === "quick") quick.toggle();
+        else if (which === "meeting" && glance.open && glance.page === "calendar") glance.opener = "meeting";
+        else if (which === "calendar" && glance.open && glance.page === "calendar") glance.opener = "clock";
+        else if (which === "meeting") glance.toggle("calendar", "meeting");
         else if (which === "calendar" || which === "system") glance.toggle(which);
     }
     function closeCurrent() {
         if (current === "quick") quick.close();
-        else if (current === "calendar" || current === "system") glance.close();
+        else if (current === "calendar" || current === "meeting" || current === "system") glance.close();
         else if (current === "power") power.open = false;
     }
 
@@ -83,12 +89,13 @@ Scope {
         implicitHeight: bh.barHeight
         exclusionMode: ExclusionMode.Ignore                 // over the bar, not below it
         color: "transparent"
-        mask: Region { Region { item: zClock } Region { item: zGraphs } Region { item: zQuick } }
+        mask: Region { Region { item: zClock } Region { item: zMeeting } Region { item: zGraphs } Region { item: zQuick } }
         WlrLayershell.namespace: "tide-barhover"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
-        Zone { id: zClock;  name: "calendar"; x: Math.round(strip.width / 2 - (bh.clockWidth + bh.meetingWidth) / 2); width: bh.clockWidth + bh.meetingWidth }
+        Zone { id: zClock;  name: "calendar"; x: Math.round(strip.width / 2 - (bh.clockWidth + bh.meetingWidth) / 2); width: bh.clockWidth }
+        Zone { id: zMeeting; name: "meeting"; x: zClock.x + zClock.width; width: bh.meetingWidth; visible: width > 0 }
         Zone { id: zQuick;  name: "quick";    x: strip.width - 8 - width; width: bh.controlsWidth }
         Zone { id: zGraphs; name: "system";   x: zQuick.x - 2 - width; width: 72 }
     }

@@ -39,12 +39,13 @@ ShellRoot {
     function tellBar() {
         const lit = [];
         if (quick.open || (power.open && power.atCorner)) lit.push("#controls");   // the menu came from quick settings
-        if (glance.open) lit.push(glance.page === "system" ? "#image.load" : "#clock, #meeting");
+        if (glance.open) lit.push(glance.page === "system" ? "#image.load" : glance.opener === "meeting" ? "#meeting" : "#clock");
         barState.setText(lit.length ? lit.join(", ") + " { background: @hover; }\n"
                                     : "/* No panel open. Written by quickshell/tide/shell.qml */\n");
     }
     Connections { target: quick;  function onOpenChanged() { tellBar(); } }
-    Connections { target: glance; function onOpenChanged() { tellBar(); } function onPageChanged() { tellBar(); } }
+    Connections { target: glance; function onOpenChanged() { tellBar(); } function onPageChanged() { tellBar(); }
+                  function onOpenerChanged() { tellBar(); } }
     Connections { target: power;  function onOpenChanged() { tellBar(); } }
     Component.onCompleted: tellBar()
 }

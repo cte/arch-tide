@@ -47,10 +47,12 @@ Scope {
 
     // open first: readStats() reads disk and uptime only while open
     // The other page's block switches to it; the open page's own block closes the panel.
-    function toggle(which) {
+    // Which bar block opened the calendar, the clock or the next meeting: the bar lights that one
+    property string opener: "clock"
+    function toggle(which, from) {
         which = which || "calendar";
         if (open && page === which) { close(); return; }
-        page = which; today = new Date(); shift = 0; editing = false; acctMenu = false;
+        page = which; opener = from || "clock"; today = new Date(); shift = 0; editing = false; acctMenu = false;
         if (!open) { open = true; readStats(); readAgenda(); }
     }
     // The city field takes keyboard focus; give it back when editing ends, so Esc works.
@@ -68,7 +70,7 @@ Scope {
         function onRawEvent(event) {
             if (event.name !== "custom") return;
             const f = event.data.trim().split("\t");
-            if (f[0] === "glance") gl.toggle(f[1] === "system" ? "system" : "calendar");
+            if (f[0] === "glance") gl.toggle(f[1] === "system" ? "system" : "calendar", f[1] === "meeting" ? "meeting" : "clock");
         }
     }
 

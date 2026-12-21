@@ -98,15 +98,15 @@
         "exec": "cat \"$XDG_RUNTIME_DIR/tide-meeting.txt\" 2>/dev/null",
         "size": 16,
         "interval": 5,
-        "on-click": "~/.config/waybar/scripts/glance.sh",
-        "on-click-right": "~/.config/waybar/scripts/glance.sh"
+        "on-click": "~/.config/waybar/scripts/glance.sh meeting",
+        "on-click-right": "~/.config/waybar/scripts/glance.sh meeting"
     },
     "custom/meeting": {
         "exec": "~/.config/waybar/scripts/meeting.py",
         "return-type": "json",
         "restart-interval": 5,
-        "on-click": "~/.config/waybar/scripts/glance.sh",
-        "on-click-right": "~/.config/waybar/scripts/glance.sh"
+        "on-click": "~/.config/waybar/scripts/glance.sh meeting",
+        "on-click-right": "~/.config/waybar/scripts/glance.sh meeting"
     },
     // CPU and memory over the last minute, as two sparklines in faint tracks; hover for
     // the numbers, click for the system panel (Glance.qml's second page). The glance panel's sampler
