@@ -163,11 +163,6 @@ Scope {
         // the newest banner: dismiss it, or open it (its default action, else its app)
         function dismissNewest(): void { if (notifs.popups.length) notifs.popups[0].dismiss(); }
         function activateNewest(): void { if (notifs.popups.length) notifs.activate(notifs.popups[0]); }
-        // close the notification with this synchronous tag (e.g. resize mode's hint when it ends)
-        function dismissTag(tag: string): void {
-            for (const o of server.trackedNotifications.values.slice())
-                if (o.hints["x-canonical-private-synchronous"] === tag) o.dismiss();
-        }
     }
     // The bar shows a bell-off while it's quiet (waybar/scripts/dnd.sh asks isDnd).
     onQuietChanged: Quickshell.execDetached(["pkill", "-RTMIN+10", "-x", "waybar"])

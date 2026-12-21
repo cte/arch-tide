@@ -390,25 +390,6 @@ hl.bind(mainMod .. " + minus",         function() setZoom(zoom / 1.4) end, { rep
 hl.bind(mainMod .. " + SHIFT + minus", function() setZoom(1) end)
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.window.center())                                   -- centre a floating window
 hl.bind(mainMod .. " + SHIFT + F", hl.dsp.window.fullscreen({ mode = "maximized", action = "toggle" }))  -- maximize, bar stays
--- Resize from the keyboard: Super+R, then arrows or H/J/K/L (Shift: bigger steps); Enter or Esc ends it
-hl.bind(mainMod .. " + R", function()
-    hl.dispatch(hl.dsp.submap("resize"))
-    hl.dispatch(hl.dsp.exec_cmd("notify-send -e -u low -a Resize -h string:x-canonical-private-synchronous:resize 'Resizing' 'Arrows or H J K L resize, Shift for bigger steps. Enter or Esc when done.'"))
-end)
-hl.define_submap("resize", function()
-    local keys = { left = { -1, 0 }, right = { 1, 0 }, up = { 0, -1 }, down = { 0, 1 },
-                   h = { -1, 0 }, l = { 1, 0 }, k = { 0, -1 }, j = { 0, 1 } }
-    for key, d in pairs(keys) do
-        hl.bind(key,              hl.dsp.window.resize({ x = d[1] * 40,  y = d[2] * 40,  relative = true }), { repeating = true })
-        hl.bind("SHIFT + " .. key, hl.dsp.window.resize({ x = d[1] * 160, y = d[2] * 160, relative = true }), { repeating = true })
-    end
-    for _, key in ipairs({ "Return", "Escape", "SUPER + R" }) do
-        hl.bind(key, function()
-            hl.dispatch(hl.dsp.submap("reset"))
-            hl.dispatch(hl.dsp.exec_cmd("qs -c tide ipc call notifications dismissTag resize"))
-        end)
-    end
-end)
 hl.bind(mainMod .. " + SPACE", menu)
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.event("launcher\tclipboard"))  -- palette on the clipboard history
 hl.bind(mainMod .. " + period", hl.dsp.event("launcher\temoji"))          -- emoji, symbols and kaomoji
