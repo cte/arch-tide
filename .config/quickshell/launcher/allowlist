@@ -15,6 +15,7 @@ slack.desktop                           # Slack
 spotify-launcher.desktop                # Spotify (spotify-launcher keeps it installed and updated)
 # thunar.desktop                        # Thunar File Manager (uninstalled; Yazi replaces it)
 waypaper-engine.desktop                 # Waypaper Engine
+Zoom.desktop                            # Zoom Workplace (AUR: zoom)
 yazi-ghostty.desktop                    # Yazi in Ghostty (own entry in ~/.local/share/applications)
 # yazi.desktop                          # stock Yazi entry, hidden: yazi-ghostty.desktop replaces it
 

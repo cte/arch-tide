@@ -10,3 +10,4 @@ slack-desktop
 ttf-lucide-font
 visual-studio-code-bin
 waypaper-engine
+zoom
