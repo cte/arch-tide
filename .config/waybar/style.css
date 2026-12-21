@@ -44,9 +44,13 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #custom-power { color: @fg-dim; font-size: 16px; }
 /* Clock and graphs: each its own hover wash, since each opens its own panel */
 #custom-clock:hover, #image.load:hover { background: @hover; }
-/* Next meeting: dim until 5 minutes before, then the accent; brighter while it's on */
-#custom-meeting { color: @fg-dim; margin-right: 4px; }
-#custom-meeting:hover { background: @hover; color: @fg; }
+/* Next meeting: ring and title as one block (group/meeting). Dim until 5 minutes before,
+   then the accent; brighter while it's on. The ring's colours are drawn by meeting.py. */
+#meeting { padding: 0 2px 0 8px; margin-right: 4px; }
+#meeting:hover { background: @hover; }
+#image.meeting { padding: 0; margin-right: 6px; }
+#custom-meeting { padding: 0 8px 0 0; color: @fg-dim; }
+#meeting:hover #custom-meeting { color: @fg; }
 #custom-meeting.soon { color: @accent; }
 #custom-meeting.on { color: @fg; }
 #power:hover { background: @hover; }   /* the group around the icon: see config.jsonc */

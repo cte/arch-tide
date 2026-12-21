@@ -20,7 +20,7 @@
         "image#load"
     ],
     "modules-right": [
-        "custom/meeting",
+        "group/meeting",
         "custom/recording",
         "group/apps",
         "custom/dot#apps",
@@ -70,6 +70,19 @@
     // hidden when nothing's coming up. Click to join the call, or see your day without one.
     // On the right, not by the clock: there it would shift the clock as its text changes, and
     // quickshell/tide/BarHover.qml finds the clock and graphs by their place at the centre.
+    // A ring that fills over the hour before it (drawn by meeting.py), then a short title and
+    // the countdown; one block with one hover wash.
+    "group/meeting": {
+        "orientation": "horizontal",
+        "modules": [ "image#meeting", "custom/meeting" ]
+    },
+    "image#meeting": {
+        "exec": "cat \"$XDG_RUNTIME_DIR/tide-meeting.txt\" 2>/dev/null",
+        "size": 16,
+        "interval": 5,
+        "on-click": "~/.config/waybar/scripts/meeting.py join",
+        "on-click-right": "~/.config/waybar/scripts/glance.sh"
+    },
     "custom/meeting": {
         "exec": "~/.config/waybar/scripts/meeting.py",
         "return-type": "json",

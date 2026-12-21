@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Waybar: your next meeting and how long until it starts, beside the clock.
+"""Waybar: your next meeting, a ring showing how close it is, and how long until it starts.
 
-    Design review  ·  in 12m        the next meeting today, or within 3 hours
-    Design review  ·  in 4m         5 minutes or less: in the accent colour (class "soon")
-    Design review  ·  20m left      while it's on (class "on"), unless the next starts within 5
+    (ring) Design rev…  1h 28m     the next meeting today, or within 3 hours; the ring fills
+                                   over the last hour before it
+    (ring) Design rev…  4m         5 minutes or less: in the accent colour (class "soon")
+    (ring) Design rev…  20m left   while it's on (class "on"), the ring draining as it runs,
+                                   unless the next starts within 5 minutes
+
+The title is cut to 12 letters; hover for the whole title and the time. The ring is a small
+PNG ($XDG_RUNTIME_DIR/tide-meeting.png), shown by Waybar's image#meeting beside this text:
+this script writes it and tide-meeting.txt (the image's path, or nothing to hide it).
 
 Hidden when nothing is coming up. Meetings are timed events you haven't declined, marked busy,
 that aren't focus time or out of office; all-day events don't count. The events come from
@@ -19,9 +25,11 @@ import html
 import json
 import math
 import os
+import struct
 import subprocess
 import sys
 import time
+import zlib
 from datetime import datetime, timedelta
 
 AGENDA = os.path.expanduser("~/.config/quickshell/tide/agenda.py")
@@ -34,7 +42,13 @@ with open(os.path.expanduser("~/.config/tide/gen/tide.json"), encoding="utf-8") 
     TIDE = json.load(f)
 H24 = int(TIDE.get("clock", {}).get("hours", 12)) == 24
 DIM = f"{round(TIDE['alpha']['dim'] * 100)}%"
-ICON = {"video": "", "calendar": ""}     # Lucide: video, calendar-clock
+COLOR = TIDE["color"]
+RUN = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+RING_PNG = os.path.join(RUN, "tide-meeting.png")
+RING_TXT = os.path.join(RUN, "tide-meeting.txt")
+RING_PX = 32                    # drawn at 2x: Waybar shows it 16 px wide ("size": 16)
+FILL_OVER = 60 * 60_000         # the ring fills over the last hour before a meeting
+TITLE_MAX = 12
 
 
 def load():
@@ -80,16 +94,77 @@ def call_name(url):
     return "the call"
 
 
+def rgb(hexcolor):
+    h = hexcolor.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def png(path, w, h, rows):
+    """Write RGBA rows (bytes per row) as a PNG, atomically."""
+    raw = b"".join(b"\x00" + row for row in rows)
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    data = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+    with open(path + ".part", "wb") as f:
+        f.write(data)
+    os.replace(path + ".part", path)
+
+
+def ring(frac, color, alpha):
+    """A ring filled clockwise from the top to frac, over a faint track of the same colour."""
+    n, r, half, ss = RING_PX, RING_PX * 0.36, RING_PX * 0.055, 4
+    c = n / 2
+    rows = []
+    for y in range(n):
+        row = bytearray()
+        for x in range(n):
+            track = arc = 0
+            for sy in range(ss):
+                for sx in range(ss):
+                    dx, dy = x + (sx + 0.5) / ss - c, y + (sy + 0.5) / ss - c
+                    if abs(math.hypot(dx, dy) - r) <= half:
+                        if math.atan2(dx, -dy) % (2 * math.pi) <= frac * 2 * math.pi:
+                            arc += 1
+                        else:
+                            track += 1
+            cover = (arc + track * 0.28) * alpha / (ss * ss)
+            row += bytes(color) + bytes([round(255 * min(1, cover))])
+        rows.append(bytes(row))
+    png(RING_PNG, n, n, rows)
+
+
+shown = ()
+
+
+def show_ring(state):
+    """Draw the ring for (frac, mode), or hide it with None; only when that changes."""
+    global shown
+    if state == shown:
+        return
+    shown = state
+    if state:
+        frac, mode = state
+        color = rgb(COLOR["accent"] if mode == "soon" else COLOR["fg"] if mode == "on" else COLOR["muted"])
+        ring(frac, color, 1.0 if mode != "next" else TIDE["alpha"]["dim"])
+    with open(RING_TXT + ".part", "w") as f:
+        f.write(RING_PNG if state else "")
+    os.replace(RING_TXT + ".part", RING_TXT)
+
+
 def render(events, now):
     e, mode = pick(events, now)
     if not e:
+        show_ring(None)
         return {"text": ""}
-    title = e["title"] if len(e["title"]) <= 28 else e["title"][:27].rstrip() + "…"
-    when = f"{dur(e['end'] - now)} left" if mode == "on" else f"in {dur(e['start'] - now)}"
-    icon = ICON["video" if e.get("video") else "calendar"]
-    # Only the icon in Lucide: it has blank glyphs for some letters, so text can't fall back
-    text = (f"<span font_family='lucide'>{icon}</span>  {html.escape(title)}"
-            f"<span alpha='{DIM}' font_features='tnum'>  ·  {when}</span>")
+    if mode == "on":
+        frac = (e["end"] - now) / max(1, e["end"] - e["start"])
+    else:
+        frac = 1 - (e["start"] - now) / FILL_OVER
+    show_ring((round(max(0.0, min(1.0, frac)) * 48) / 48, mode))
+    t = e["title"].strip()
+    title = t if len(t) <= TITLE_MAX else t[:TITLE_MAX - 1].rstrip() + "…"
+    when = f"{dur(e['end'] - now)} left" if mode == "on" else dur(e["start"] - now)
+    text = f"{html.escape(title)}<span alpha='{DIM}' font_features='tnum'>  {when}</span>"
     tip = f"{e['title']}\n{clock(e['start'])} – {clock(e['end'])}"
     if e.get("location") and not e["location"].startswith("http"):
         tip += f"\n{e['location']}"
