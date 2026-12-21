@@ -29,9 +29,6 @@ ShellRoot {
     Privacy { id: privacy }
     BarHover {
         quick: quick; glance: glance; power: power
-        // the controls block's icons: 7 always there, and the ones that come and go
-        controlIcons: 7 + (privacy.micApps.length > 0 ? 1 : 0) + (privacy.camApps.length > 0 ? 1 : 0)
-                      + (privacy.sharing ? 1 : 0) + (notes.quiet ? 1 : 0) + (quick.tsUp ? 1 : 0) + (quick.airplane ? 1 : 0)
     }
 
     // The bar keeps the block that opened a panel highlighted while it's open, like macOS's

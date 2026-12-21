@@ -10,5 +10,5 @@ for what, who, why, *_ in json.load(sys.stdin)["data"][0]:
 if [ -n "$why" ]; then
     printf '{"text": "", "class": "on", "tooltip": "%s: the screen won'"'"'t lock or sleep on its own"}\n' "$why"
 else
-    printf '{"text": "", "class": "off", "tooltip": "Stay awake is off"}\n'
+    printf '{"text": "", "class": "off", "tooltip": "Stay awake is off"}\n'
 fi

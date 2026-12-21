@@ -11,7 +11,7 @@ The repo mirrors the home folder. Real paths such as `~/.config/hypr` are symlin
 | `.config/tide/` | **Start here.** `tide.toml` holds the design tokens (colours, glass, fonts, cursor, motion) and a few settings: accessibility (reduce motion, larger text, high contrast), the clock (12/24-hour, seconds) and click-to-focus. `apply.py` writes them into `gen/`, one file per app. `marks/` holds the white app marks used for notification icons. `boot/` holds the boot splash. |
 | `.config/hypr/` | Hyprland (Lua config), the app-switcher logic (`appswitch.lua`), hyprlock and hypridle, and the wallpaper keys |
 | `.config/quickshell/` | Quickshell panels: `appswitch` (Cmd+Tab style switcher), `launcher` (command palette with an app allowlist, and clipboard history from `cliphist`), `overview` (Mission Control: the workspace's windows spread out on glass cards, under miniatures of every workspace; drag a window onto one to move it, middle-click to close, type to pick out), `tide` (quick settings, the glance panel from the clock, notifications, the volume/brightness pop-up and the power menu) |
-| `.config/waybar/` | The top bar: a pager that always shows 5 workspaces, the clock with CPU and memory sparklines (drawn by the glance panel), your next meeting with a countdown, and the system icons |
+| `.config/waybar/` | The top bar, in three zones: on the left, a pager that always shows 5 workspaces and the app tray; in the middle, the clock and your next meeting with a countdown ring; on the right, CPU and memory sparklines (drawn by the glance panel), the battery and a quick-settings glyph. Other system icons show only while something's on or wrong: the microphone in use, Do not disturb, no network, muted, and so on |
 | `.config/ghostty/` | The terminal |
 | `.config/yazi/` | The file manager; `make_theme.py` builds `theme.toml` |
 | `.config/nvim/`, `starship/`, `bat/` | Editor, prompt and pager |
@@ -129,7 +129,7 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | Super+Shift+T | Copy the text in a region (OCR) |
 | Alt+Shift+5 | Capture bar: screenshot a region, window or screen, record, copy text; T sets a 3 or 10 s timer |
 | F10 | Airplane mode |
-| Super+A, or click the system icons | Quick settings |
+| Super+A, or click the glyph beside the battery | Quick settings (scroll over the glyph for volume) |
 | Super+N, or click the clock | Calendar: the month, the weather, and today's events from Google Calendar (click one to open it; Join on a call that's on or about to start) |
 | Click the sparklines | System: CPU, GPU, memory, disk and network, and the processes using the most CPU or memory, measured as btop does (click one to switch to its app; Quit on hover, click twice) |
 | Click the next meeting in the bar | Join its call; without one, see your day |

@@ -36,8 +36,8 @@ tooltip label { color: @fg; padding: 10px 14px; }
 
 /* Icons are Lucide: outlines with one line weight (ttf-lucide-font). Text sharing a module,
    like the battery's percentage when low, falls back to Noto Sans. */
-#custom-recording, #custom-apps, #custom-privacy, #custom-dnd, #custom-awake, #pulseaudio, #backlight, #network, #custom-vpn,
-#bluetooth, #power-profiles-daemon, #custom-airplane, #battery, #custom-power {
+#custom-recording, #custom-apps, #custom-privacy, #custom-dnd, #custom-awake, #pulseaudio, #network, #custom-vpn,
+#power-profiles-daemon, #custom-airplane, #battery, #custom-control, #custom-power {
     font-family: "lucide", "Noto Sans", sans-serif;
 }
 
@@ -90,26 +90,26 @@ tooltip label { color: @fg; padding: 10px 14px; }
 }
 #workspaces button.urgent label { background: @warn; }
 
-/* CPU and memory sparklines beside the clock (image#load) */
+/* CPU and memory sparklines, left of battery and quick settings (image#load) */
 #image.load { padding: 0 6px; }   /* 6px all round inside the hover wash (28px tall, image 16px) */
 
-/* System controls: one block that shares a single hover wash, since any of them opens
-   quick settings. Each keeps 1px either side: the 2px module spacing the bar uses elsewhere. */
-#controls { padding: 0; }
-#controls:hover { background: @hover; }
-#custom-privacy, #custom-dnd, #custom-awake, #pulseaudio, #backlight, #network, #bluetooth,
-#power-profiles-daemon, #custom-airplane, #battery {
+/* Battery and the quick-settings glyph, and the alerts left of the graphs: each a block that
+   shares one hover wash, since any icon in it opens quick settings. Each icon keeps 1px
+   either side: the 2px module spacing the bar uses elsewhere. */
+#controls, #alerts { padding: 0; }
+#controls:hover, #alerts:hover { background: @hover; }
+#custom-privacy, #custom-dnd, #custom-awake, #pulseaudio, #network,
+#power-profiles-daemon, #custom-airplane, #battery, #custom-control {
     padding: 0 7px;
     margin: 0 1px;
     font-size: 16px;
 }
+/* Balanced is the usual power mode: no icon, and no room kept for one */
+#power-profiles-daemon.balanced { padding: 0; margin: 0; }
 #custom-dnd { color: @accent; }
 #custom-recording { color: @crit; font-size: 16px; padding: 0 9px; }
 #custom-recording:hover { background: @hover; }        /* shown only while Do not disturb is on */
-#custom-awake { color: @fg-dim; }
 #custom-awake.on { color: @accent; }
-#bluetooth.off, #bluetooth.disabled { color: @fg-dim; }
-#bluetooth.connected { color: @accent; }
 #network.disconnected { color: @crit; }
 #power-profiles-daemon.performance { color: @warn; }
 #power-profiles-daemon.power-saver { color: @accent; }
@@ -122,7 +122,7 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #battery.warning:not(.charging) { color: @warn; }
 #battery.critical:not(.charging) { color: @fg; background: alpha(@crit, 0.55); }
 
-/* Dots between the app tray, the controls block and power: 3px across, with room on both
+/* Dots between the workspaces and the app tray, and before power: 3px across, with room on both
    sides so a hover wash never crowds them. A gradient, so the dot sits exactly on the
    icons' centre line at any scale. */
 #custom-dot {
@@ -132,8 +132,9 @@ tooltip label { color: @fg; padding: 10px 14px; }
     background-image: radial-gradient(circle 2px at center, alpha(@fg, 0.38) 1.2px, alpha(@fg, 0) 1.9px);
 }
 
-/* App drawer: a quiet trigger icon; hovering slides the tray out and the group shares one wash */
-#apps { padding: 0 5px 0 8px; }   /* 5px on the right: grid to caffeine is the same 32px step as the icons after it */
+/* App drawer: a quiet trigger icon; hovering slides the tray out to its right and the group
+   shares one wash */
+#apps { padding: 0 8px 0 8px; }
 #apps:hover { background: @hover; }
 #custom-apps {
     font-size: 16px;
@@ -145,12 +146,12 @@ tooltip label { color: @fg; padding: 10px 14px; }
 #custom-sep {
     min-width: 1px;
     padding: 0;
-    margin: 9px 9px 9px 4px;   /* 10px tall, centred on the icons, ~11px of air each side */
+    margin: 9px 4px 9px 9px;   /* 10px tall, centred on the icons, ~11px of air each side */
     font-size: 0;
     background: alpha(@fg, 0.22);
 }
 #tray { padding: 0 7px; }
-#custom-vpn { padding: 0 7px 0 5px; font-size: 15px; color: @fg; }   /* Tailscale, after the tray's apps */
+#custom-vpn { padding: 0 5px 0 7px; font-size: 15px; color: @fg; }   /* Tailscale, after the tray's apps */
 #pulseaudio.muted { color: @fg-dim; }
 #tray > .needs-attention { -gtk-icon-effect: highlight; }
 

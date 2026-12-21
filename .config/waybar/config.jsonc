@@ -10,43 +10,57 @@
     // Restyle without a restart when style.css or a file it imports changes; the panels
     // rewrite tide/gen/bar-state.css as they open and close (quickshell/tide/shell.qml).
     "reload_style_on_change": true,
+    // Three zones: your work on the left (workspaces, then the app tray), your time in the
+    // middle (the clock, then the next meeting), this machine on the right. Each block stays
+    // highlighted while its panel is open; quickshell/tide/BarHover.qml finds the blocks by
+    // the same layout, so keep it in step when moving them.
     "modules-left": [
-        "hyprland/workspaces"
+        "hyprland/workspaces",
+        "custom/dot#apps",
+        "group/apps"
     ],
-    // The clock opens the calendar panel, the CPU/memory graphs the system panel (two pages of
-    // quickshell/tide/Glance.qml); each block stays highlighted while its panel is open.
     "modules-center": [
         "custom/clock",
-        "image#load"
+        "group/meeting"
     ],
+    // Like macOS's menu bar: no row of system icons. Battery and the quick-settings glyph
+    // stay; anything else shows only while it's on or wrong (the microphone in use, Do not
+    // disturb, Stay awake, airplane mode, no network, muted, a power mode other than
+    // balanced), left of the CPU/memory graphs so the graphs and controls keep their place.
     "modules-right": [
-        "group/meeting",
         "custom/recording",
-        "group/apps",
-        "custom/dot#apps",
+        "group/alerts",
+        "image#load",
         "group/controls",
         "custom/dot#power",
         "group/power"
     ],
-    // Every icon here opens quick settings, so they hover as one block (like macOS's
-    // Control Center) instead of each looking like its own control. Scrolling over
-    // volume or brightness still sets it directly.
-    "group/controls": {
+    "group/alerts": {
         "orientation": "horizontal",
         "modules": [
             "custom/privacy",
             "custom/dnd",
             "custom/awake",
-            "pulseaudio",
-            "backlight",
-            "network",
-            "bluetooth",
-            "power-profiles-daemon",
             "custom/airplane",
-            "battery"
+            "network",
+            "pulseaudio",
+            "power-profiles-daemon"
         ]
     },
-    // Dots between the app tray, the controls block and power (drawn in style.css)
+    // Battery and the quick-settings glyph hover as one block, like macOS's Control Center.
+    // Scrolling over them sets the volume.
+    "group/controls": {
+        "orientation": "horizontal",
+        "modules": [ "battery", "custom/control" ]
+    },
+    "custom/control": {
+        "format": "\ue29a",
+        "tooltip-format": "Quick settings",
+        "on-click": "~/.config/waybar/scripts/quick-settings.sh",
+        "on-scroll-up": "wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+",
+        "on-scroll-down": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"
+    },
+    // Dots between the workspaces and the app tray, and before power (drawn in style.css)
     "custom/dot#apps":  { "format": " ", "tooltip": false },
     "custom/dot#power": { "format": " ", "tooltip": false },
     "hyprland/workspaces": {
@@ -59,6 +73,7 @@
     },
     // Clock text comes from a script: Waybar's own clock can't drop the leading zero
     // ("01:51"). Click: the calendar panel (calendar, weather, today's events).
+    // Hover zones: quickshell/tide/BarHover.qml measures this text to find the clock.
     "custom/clock": {
         "exec": "~/.config/waybar/scripts/clock.py",
         "return-type": "json",
@@ -68,8 +83,6 @@
     },
     // The next meeting and how long until it starts, from Google Calendar (and iCal calendars);
     // hidden when nothing's coming up. Click to join the call, or see your day without one.
-    // On the right, not by the clock: there it would shift the clock as its text changes, and
-    // quickshell/tide/BarHover.qml finds the clock and graphs by their place at the centre.
     // A ring that fills over the hour before it (drawn by meeting.py), then a short title and
     // the countdown; one block with one hover wash.
     "group/meeting": {
@@ -91,7 +104,7 @@
         "on-click-right": "~/.config/waybar/scripts/glance.sh"
     },
     // CPU and memory over the last minute, as two sparklines in faint tracks; hover for
-    // the numbers, click for the system panel. The glance panel's sampler
+    // the numbers, click for the system panel (Glance.qml's second page). The glance panel's sampler
     // (quickshell/tide/Glance.qml) writes the image and a file naming it plus the tooltip.
     "image#load": {
         "exec": "read -rd '' t < \"$XDG_RUNTIME_DIR/tide-load.txt\"; printf '%s' \"$t\"",
@@ -100,7 +113,7 @@
         "on-click": "~/.config/waybar/scripts/glance.sh system"
     },
     // Clicking any system icon opens quick settings, the Tide panel
-    // in ~/.config/quickshell/tide/QuickSettings.qml. Scrolling volume still changes it.
+    // in ~/.config/quickshell/tide/QuickSettings.qml.
     // Stay awake: lit while the panel's "Stay awake" tile is on (see scripts/awake.sh)
     // Microphone, camera and screen sharing: shown only while in use (quickshell/tide/Privacy.qml)
     "custom/privacy": {
@@ -147,34 +160,15 @@
         "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
 
+    // Network: shown only when there's none (Wi-Fi and wired are in quick settings)
     "network": {
-        "format-wifi": "{icon}",
-        "format-ethernet": "",
+        "format-wifi": "",
+        "format-ethernet": "",
+        "format-linked": "",
         "format-disconnected": "",
-        "format-icons": [
-            "",
-            "",
-            "",
-            ""
-        ],
         "tooltip-format-wifi": "{essid}  {signalStrength}%\n{ipaddr}/{cidr}",
         "tooltip-format-ethernet": "{ifname}\n{ipaddr}/{cidr}",
         "tooltip-format-disconnected": "Offline",
-        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
-    },
-    // Bluetooth: icon shows off / on / connected; hover lists connected devices
-    // (with battery where the device reports it); click opens quick settings
-    "bluetooth": {
-        "format": "",
-        "format-disabled": "",
-        "format-off": "",
-        "format-connected": "",
-        "format-no-controller": "",
-        "tooltip-format": "Bluetooth on\n{controller_alias}  ·  no devices connected",
-        "tooltip-format-off": "Bluetooth off",
-        "tooltip-format-connected": "Bluetooth  ·  {num_connections} connected\n{device_enumerate}",
-        "tooltip-format-enumerate-connected": "{device_alias}",
-        "tooltip-format-enumerate-connected-battery": "{device_alias}  {device_battery_percentage}%",
         "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
     // Airplane mode: a plane only while every radio is off (F10 switches them all, with
@@ -191,7 +185,7 @@
         "format-icons": {
             "default": "",
             "performance": "",
-            "balanced": "",
+            "balanced": "",
             "power-saver": ""
         },
         "tooltip-format": "Power mode: {profile}",
@@ -224,20 +218,19 @@
         "tooltip-format": "{capacity}%  ·  {timeTo}  ·  {power:.1f} W",
         "on-click": "~/.config/waybar/scripts/quick-settings.sh"
     },
-    // The app tray sits in a hover drawer behind the grid icon and slides out to the left.
-    // (The system icons beside it are always shown.)
+    // The app tray sits in a hover drawer behind the grid icon and slides out to the right.
     "group/apps": {
         "orientation": "horizontal",
         "drawer": {
             "transition-duration": 200,
-            "transition-left-to-right": false,
+            "transition-left-to-right": true,
             "children-class": "drawer-child"
         },
         "modules": [
             "custom/apps",
+            "custom/sep#apps",
             "tray",
-            "custom/vpn",
-            "custom/sep#apps"
+            "custom/vpn"
         ]
     },
     // Hairline between a drawer's contents and its trigger icon
@@ -249,30 +242,16 @@
         "format": "",
         "tooltip": false
     },
-    // Volume and brightness: the icon alone shows the level (low/mid/high);
-    // hover for the exact number
+    // Volume: shown only while muted (the level is in quick settings and the OSD)
     "pulseaudio": {
-        "format": "{icon}",
+        "format": "",
+        "format-bluetooth": "",
         "format-muted": "",
-        "format-icons": {
-            "headphone": "",
-            "default": ["", "", ""]
-        },
+        "format-bluetooth-muted": "",
         "on-click": "~/.config/waybar/scripts/quick-settings.sh",
-        "scroll-step": 5,
-        "tooltip-format": "Volume {volume}%\n{desc}"
+        "tooltip-format": "Muted  ·  {desc}"
     },
-    "backlight": {
-        "device": "amdgpu_bl1",
-        "format": "{icon}",
-        "format-icons": [
-            "",
-            "",
-            ""
-        ],
-        "tooltip-format": "Brightness {percent}%",
-        "on-click": "~/.config/waybar/scripts/quick-settings.sh"
-    },
+
     "tray": {
         "icon-size": 14,
         "spacing": 12

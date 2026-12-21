@@ -10,6 +10,8 @@
 The title is cut to 12 letters; hover for the whole title and the time. The ring is a small
 PNG ($XDG_RUNTIME_DIR/tide-meeting.png), shown by Waybar's image#meeting beside this text:
 this script writes it and tide-meeting.txt (the image's path, or nothing to hide it).
+It also writes the text, without markup, to tide-meeting-label.txt ("title<TAB>countdown", or
+nothing): quickshell/tide/BarHover.qml measures it to find the clock beside it.
 
 Hidden when nothing is coming up. Meetings are timed events you haven't declined, marked busy,
 that aren't focus time or out of office; all-day events don't count. The events come from
@@ -46,6 +48,7 @@ COLOR = TIDE["color"]
 RUN = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
 RING_PNG = os.path.join(RUN, "tide-meeting.png")
 RING_TXT = os.path.join(RUN, "tide-meeting.txt")
+LABEL_TXT = os.path.join(RUN, "tide-meeting-label.txt")
 RING_PX = 32                    # drawn at 2x: Waybar shows it 16 px wide ("size": 16)
 FILL_OVER = 60 * 60_000         # the ring fills over the last hour before a meeting
 TITLE_MAX = 12
@@ -134,6 +137,16 @@ def ring(frac, color, alpha):
 
 
 shown = ()
+labelled = None
+
+
+def show_label(label):
+    """Write the plain text for BarHover.qml, only when it changes."""
+    global labelled
+    if label != labelled:
+        labelled = label
+        with open(LABEL_TXT, "w", encoding="utf-8") as f:
+            f.write(label)
 
 
 def show_ring(state):
@@ -155,6 +168,7 @@ def render(events, now):
     e, mode = pick(events, now)
     if not e:
         show_ring(None)
+        show_label("")
         return {"text": ""}
     if mode == "on":
         frac = (e["end"] - now) / max(1, e["end"] - e["start"])
@@ -164,6 +178,7 @@ def render(events, now):
     t = e["title"].strip()
     title = t if len(t) <= TITLE_MAX else t[:TITLE_MAX - 1].rstrip() + "…"
     when = f"{dur(e['end'] - now)} left" if mode == "on" else dur(e["start"] - now)
+    show_label(f"{title}\t{when}")
     text = f"{html.escape(title)}<span alpha='{DIM}' font_features='tnum'>  {when}</span>"
     tip = f"{e['title']}\n{clock(e['start'])} – {clock(e['end'])}"
     if e.get("location") and not e["location"].startswith("http"):
