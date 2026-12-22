@@ -1,21 +1,24 @@
-// Glance: the panel under the bar, in two pages: the calendar centred under the clock, the
-// system page at the top right under the graphs (lined up with quick settings).
+// Glance: the panel under the bar, in three pages, each under the block that opens it: the
+// calendar under the clock, the agenda under the next meeting (under the clock when there's
+// none), the system page at the top right under the graphs (lined up with quick settings).
 // Calendar page (click the clock, Super+N):
-//   calendar   this month, today in the accent colour; ‹ › change month, the wheel too
-//   today      today's events from Google Calendar and iCal calendars (agenda.py, gcal.py):
-//              finished ones dimmed, the current one bright, a line where the time is, Join on
-//              a call that's on or starts within 10 minutes; click an event to open it.
-//              Scrolls to now on opening. When the day's done (or empty), "Coming up": the
-//              next 6 events, under their days.
-//              Days with events get a dot in the calendar. "Sign in to Google" when
-//              Google Calendar is set up but not signed in (README, "Google Calendar");
-//              once signed in, the account beside Today opens a menu: Open Google
-//              Calendar, Switch account, Sign out.
+//   calendar   this month, today in the accent colour; ‹ › change month, the wheel too. Days
+//              with events get a dot; click a day (today to 35 days on) for its agenda.
 //   weather    now, today's high and low, and the next 5 hours, from Open-Meteo (free, no key).
 //              The city is searched for in the panel (Open-Meteo's geocoding, as you type)
 //              and kept, with °F/°C,
 //              in ~/.local/state/tide/weather.json, outside the repo. Click the temperature
 //              to switch °F/°C. Refreshed every 15 minutes while the shell runs.
+// Agenda page (click the next meeting):
+//   today      today's events from Google Calendar and iCal calendars (agenda.py, gcal.py):
+//              finished ones dimmed, the current one bright, a line where the time is, Join on
+//              a call that's on or starts within 10 minutes (Enter joins too); click an event
+//              to open it. Scrolls to now on opening. When the day's done (or empty), "Coming
+//              up": the next 6 events, under their days. A day picked in the calendar shows
+//              that day's events instead, with "Today" to come back.
+//              "Sign in to Google" when Google Calendar is set up but not signed in (README,
+//              "Google Calendar"); once signed in, the account beside the day opens a menu:
+//              Open Google Calendar, Switch account, Sign out.
 // System page (click the CPU/memory graphs):
 //   rings      CPU, GPU (amdgpu's gpu_busy_percent), memory and disk (/), and network
 //              throughput with the last minute as a sparkline; read every 2 s while open
@@ -25,8 +28,9 @@
 //              (click twice; Shift: force quit). The CPU column is a share of the whole
 //              machine, like the CPU ring. "Open btop" for everything.
 //   footer     the date, and how long the machine has been up
-// Toggle: Hyprland custom event "glance\ttoggle" or "glance\tsystem" (waybar/scripts/glance.sh),
-//         or qs -c tide ipc call glance toggle | system. The other page's block switches to it.
+// Toggle: Hyprland custom event "glance\ttoggle", "glance\tmeeting" or "glance\tsystem"
+//         (waybar/scripts/glance.sh), or qs -c tide ipc call glance toggle | meeting | system.
+//         Another page's block switches to it.
 
 import QtQuick
 import QtQuick.Shapes
@@ -40,20 +44,32 @@ Scope {
     id: gl
 
     property bool open: false
-    property string page: "calendar"       // "calendar" (the clock) or "system" (the graphs)
+    property string page: "calendar"       // "calendar" (the clock), "meeting" (the agenda) or "system" (the graphs)
+    property var bar: null                 // BarHover: where the clock and the meeting are in the bar
+    property date day: new Date()          // the agenda's day: today, or one picked in the calendar
     property date today: new Date()
     property int shift: 0                  // months from this one
     readonly property date shown: new Date(today.getFullYear(), today.getMonth() + shift, 1)
 
     // open first: readStats() reads disk and uptime only while open
     // The other page's block switches to it; the open page's own block closes the panel.
-    // Which bar block opened the calendar, the clock or the next meeting: the bar lights that one
-    property string opener: "clock"
-    function toggle(which, from) {
+    function toggle(which) {
         which = which || "calendar";
         if (open && page === which) { close(); return; }
-        page = which; opener = from || "clock"; today = new Date(); shift = 0; editing = false; acctMenu = false;
+        page = which; today = new Date(); day = today; shift = 0; editing = false; acctMenu = false;
         if (!open) { open = true; readStats(); readAgenda(); }
+    }
+    // A day picked in the calendar: the agenda for it, under the meeting
+    function showDay(d) { editing = false; acctMenu = false; day = d; page = "meeting"; }
+    // The panel's x under a bar block (BarHover's sums, as Waybar lays out the centre), kept on screen
+    function under(screenW, w) {
+        let c = screenW / 2;
+        if (bar) {
+            const left = Math.floor((screenW - bar.centreWidth) / 2);
+            c = page === "meeting" && bar.meetingWidth > 0 ? left + bar.clockWidth + 2 + bar.meetingWidth / 2
+                                                            : left + bar.clockWidth / 2;
+        }
+        return Math.max(12, Math.min(screenW - w - 12, Math.round(c - w / 2)));
     }
     // The city field takes keyboard focus; give it back when editing ends, so Esc works.
     onEditingChanged: if (!editing && open) box.forceActiveFocus()
@@ -62,6 +78,7 @@ Scope {
     IpcHandler {
         target: "glance"
         function toggle(): void { gl.toggle("calendar"); }
+        function meeting(): void { gl.toggle("meeting"); }
         function system(): void { gl.toggle("system"); }
         function close(): void { gl.close(); }
     }
@@ -70,7 +87,7 @@ Scope {
         function onRawEvent(event) {
             if (event.name !== "custom") return;
             const f = event.data.trim().split("\t");
-            if (f[0] === "glance") gl.toggle(f[1] === "system" ? "system" : "calendar", f[1] === "meeting" ? "meeting" : "clock");
+            if (f[0] === "glance") gl.toggle(f[1] === "system" || f[1] === "meeting" ? f[1] : "calendar");
         }
     }
 
@@ -99,7 +116,8 @@ Scope {
         for (let i = 0; i < weeks * 7; i++) {
             const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
             out.push({ day: d.getDate(), inMonth: d.getMonth() === first.getMonth(), weekend: d.getDay() === 0 || d.getDay() === 6,
-                       today: d.toDateString() === today.toDateString(), busy: !!busyDays[d.toDateString()] });
+                       today: d.toDateString() === today.toDateString(), busy: !!busyDays[d.toDateString()],
+                       date: d, pickable: d.getTime() >= dayStart && d.getTime() < dayStart + 35 * 86400000 });   // agenda.py's 35 days
         }
         return out;
     }
@@ -119,12 +137,16 @@ Scope {
     }
     readonly property real dayStart: new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime()
     readonly property real dayEnd: new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1).getTime()
-    // Today's events, all-day ones first. A "now" row marks the time when no event is on.
-    readonly property var todayRows: {
-        const evs = agenda.events.filter(e => e.start < dayEnd && e.end > dayStart);
+    readonly property real selStart: new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime()
+    readonly property real selEnd: new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1).getTime()
+    readonly property bool viewingToday: selStart === dayStart
+    // The agenda day's events, all-day ones first. Today, a "now" row marks the time when no
+    // event is on.
+    readonly property var dayRows: {
+        const evs = agenda.events.filter(e => e.start < selEnd && e.end > selStart);
         const rows = evs.filter(e => e.allDay).map(e => ({ now: false, e: e }));
         const timed = evs.filter(e => !e.allDay), t = nowMs;
-        let marked = timed.some(e => e.start <= t && e.end > t);
+        let marked = !viewingToday || timed.some(e => e.start <= t && e.end > t);
         for (const e of timed) {
             if (!marked && e.start > t) { rows.push({ now: true, e: null }); marked = true; }
             rows.push({ now: false, e: e });
@@ -152,6 +174,11 @@ Scope {
             rows.push({ day: "", e: e });
         }
         return rows;
+    }
+    // The agenda's heading: "Today", "Tomorrow", "Wednesday, Dec 23"
+    function dayTitle(d) {
+        const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - dayStart) / 86400000);
+        return days === 0 ? "Today" : days === 1 ? "Tomorrow" : d.toLocaleDateString(Qt.locale(), "dddd, MMM d");
     }
     // "Tomorrow", "Thursday" within the week, then "Mon, Jan 4"
     function dayName(d) {
@@ -666,13 +693,13 @@ Scope {
 
         Rectangle {
             id: box
-            x: gl.page === "system" ? parent.width - width - 12 : Math.round((parent.width - width) / 2)
+            x: gl.page === "system" ? parent.width - width - 12 : gl.under(parent.width, width)
             anchors.top: parent.top
             anchors.topMargin: gl.open ? 8 : -2
             Behavior on anchors.topMargin { NumberAnimation { duration: Tide.normal; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve } }
             opacity: gl.open ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: gl.open ? Tide.normal : Tide.fast } }
-            width: gl.page === "system" ? 560 : 640
+            width: gl.page === "system" ? 560 : gl.page === "meeting" ? 380 : 304
             height: content.height + 36
             radius: Tide.radiusPanel
             color: Tide.glass
@@ -681,7 +708,7 @@ Scope {
             focus: gl.open
 
             Keys.onEscapePressed: { if (gl.editing) gl.editing = false; else gl.close(); }
-            Keys.onReturnPressed: if (gl.page === "calendar") gl.joinLive()   // Enter joins the call on the card
+            Keys.onReturnPressed: if (gl.page === "meeting" && gl.viewingToday) gl.joinLive()   // Enter joins the call on the card
             MouseArea { anchors.fill: parent }           // clicks on the panel don't close it
 
             Column {
@@ -690,14 +717,15 @@ Scope {
                 width: box.width - 36
                 spacing: 14
 
-                // ------------------------------------------------------ calendar page (the clock)
+                // ------------------------------------------- calendar page (the clock), agenda (the meeting)
                 Row {
-                    visible: gl.page === "calendar"
+                    visible: gl.page === "calendar" || gl.page === "meeting"
                     width: parent.width
                     spacing: 18
 
                     Column {
                         id: cal
+                        visible: gl.page === "calendar"
                         width: 268
                         spacing: 4
                         Item {
@@ -731,10 +759,20 @@ Scope {
                                 delegate: Item {
                                     required property var modelData
                                     width: 268 / 7; height: 36
+                                    Rectangle {     // hover: click for the day's agenda
+                                        anchors.centerIn: parent; width: 32; height: 32; radius: 16
+                                        visible: cellMouse.containsMouse && !(modelData.today && modelData.inMonth)
+                                        color: Tide.hilite
+                                    }
                                     Rectangle {
                                         anchors.centerIn: parent; width: 32; height: 32; radius: 16
                                         visible: modelData.today && modelData.inMonth
                                         color: Tide.accent
+                                    }
+                                    MouseArea {
+                                        id: cellMouse; anchors.fill: parent
+                                        enabled: modelData.pickable; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: gl.showDay(modelData.date)
                                     }
                                     Rectangle {     // a day with events
                                         visible: modelData.busy && modelData.inMonth && !modelData.today
@@ -909,13 +947,22 @@ Scope {
 
                     Column {
                         id: dayPane
-                        width: parent.width - cal.width - 18
+                        visible: gl.page === "meeting"
+                        width: parent.width
                         spacing: 4
-                        // today
+                        // the day, and "Today" to come back to it
                         Item {
                             z: 5                    // the account menu opens over the list
                             width: parent.width; height: 30
-                            Label { x: 4; anchors.verticalCenter: parent.verticalCenter; text: "Today"; font.pixelSize: 15; font.weight: Font.DemiBold }
+                            Row {
+                                id: dayHeading
+                                x: 4; anchors.verticalCenter: parent.verticalCenter; spacing: 10
+                                Label { anchors.verticalCenter: parent.verticalCenter; text: gl.dayTitle(gl.day); font.pixelSize: 15; font.weight: Font.DemiBold }
+                                Label { anchors.verticalCenter: parent.verticalCenter; visible: !gl.viewingToday; text: "Today"; color: backMouse.containsMouse ? Tide.fg : Tide.accent
+                                        font.pixelSize: Tide.sizeSmall
+                                        MouseArea { id: backMouse; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor; onClicked: gl.day = gl.today } }
+                            }
                             Label { anchors.right: parent.right; anchors.rightMargin: 4; anchors.verticalCenter: parent.verticalCenter
                                     visible: gl.agenda.google === "signin"
                                     text: "Sign in to Google"; color: signMouse.containsMouse ? Tide.fg : Tide.accent
@@ -932,7 +979,7 @@ Scope {
                                 Row {
                                     id: acctRow
                                     anchors.centerIn: parent; spacing: 5
-                                    Label { anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, dayPane.width - 110)
+                                    Label { anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, dayPane.width - dayHeading.width - 50)
                                             text: gl.agenda.account || ""; color: Tide.dim; font.pixelSize: Tide.sizeSmall }
                                     Glyph { anchors.verticalCenter: parent.verticalCenter; name: "chevron-down"; color: Tide.dim; font.pixelSize: 12 }
                                 }
@@ -981,7 +1028,7 @@ Scope {
                             id: liveCard
                             readonly property var e: gl.liveCall
                             readonly property bool on: !!e && e.start <= gl.nowMs
-                            visible: !!e
+                            visible: !!e && gl.viewingToday
                             width: parent.width; height: 54
                             radius: Tide.radiusControl
                             color: Tide.control
@@ -1022,15 +1069,15 @@ Scope {
                             visible: text !== ""
                             wrapMode: Text.Wrap
                             text: !gl.agenda.configured ? "Connect Google Calendar to see your day here (README, \"Google Calendar\")."
-                                  : gl.agenda.google === "signin" && gl.todayRows.length === 0 ? "Sign in to Google to see your day here."
+                                  : gl.agenda.google === "signin" && gl.dayRows.length === 0 ? "Sign in to Google to see your day here."
                                   : gl.agenda.errors.length ? "Couldn't read a calendar: " + gl.agenda.errors[0]
-                                  : gl.todayRows.length === 0 ? "Nothing on today"
+                                  : gl.dayRows.length === 0 ? (gl.viewingToday ? "Nothing on today" : "Nothing on " + gl.dayTitle(gl.day).replace("Tomorrow", "tomorrow"))
                                   : ""
                             color: Tide.dim; font.pixelSize: Tide.sizeSmall
                         }
                         Flickable {
                             id: dayList
-                            width: parent.width; height: Math.min(dayCol.height, Math.max(5 * 45, cal.height - y))   // the calendar and weather's height, or 5 rows
+                            width: parent.width; height: Math.min(dayCol.height, 420)
                             contentHeight: dayCol.height
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
@@ -1038,8 +1085,9 @@ Scope {
                             // Opening the panel scrolls to what's on now or next (all-day events sit above)
                             function settle() {
                                 let y = 0;
+                                if (!gl.viewingToday) { contentY = 0; return; }
                                 for (let i = 0; i < dayRepeater.count; i++) {
-                                    const r = gl.todayRows[i], it = dayRepeater.itemAt(i);
+                                    const r = gl.dayRows[i], it = dayRepeater.itemAt(i);
                                     if (!it || !r) continue;
                                     if (r.now || (!r.e.allDay && r.e.end > gl.nowMs)) { y = it.y; break; }
                                 }
@@ -1049,6 +1097,7 @@ Scope {
                                 target: gl
                                 function onOpenChanged() { if (gl.open) Qt.callLater(dayList.settle); }
                                 function onPageChanged() { if (gl.open) Qt.callLater(dayList.settle); }
+                                function onDayChanged() { if (gl.open) Qt.callLater(dayList.settle); }
                                 function onAgendaChanged() { if (gl.open && dayList.contentY === 0) Qt.callLater(dayList.settle); }
                             }
                             Rectangle {     // where the list is, when it scrolls
@@ -1064,7 +1113,7 @@ Scope {
                                 spacing: 2
                                 Repeater {
                                     id: dayRepeater
-                                    model: gl.todayRows
+                                    model: gl.dayRows
                                     delegate: Loader {
                                         required property var modelData
                                         width: dayCol.width
@@ -1072,11 +1121,11 @@ Scope {
                                         property var ev: modelData.e
                                     }
                                 }
-                                Item { width: 1; height: 8; visible: gl.dayDone && gl.upcoming.length > 0 && gl.todayRows.length > 0 }
-                                Label { x: 4; visible: gl.dayDone && gl.upcoming.length > 0; text: "COMING UP"
+                                Item { width: 1; height: 8; visible: gl.viewingToday && gl.dayDone && gl.upcoming.length > 0 && gl.dayRows.length > 0 }
+                                Label { x: 4; visible: gl.viewingToday && gl.dayDone && gl.upcoming.length > 0; text: "COMING UP"
                                         color: Tide.faint; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.6 }
                                 Repeater {
-                                    model: gl.dayDone ? gl.upcoming : []
+                                    model: gl.viewingToday && gl.dayDone ? gl.upcoming : []
                                     delegate: Loader {
                                         required property var modelData
                                         width: dayCol.width

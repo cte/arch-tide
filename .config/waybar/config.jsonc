@@ -83,8 +83,8 @@
         "on-click": "~/.config/waybar/scripts/glance.sh"
     },
     // The next meeting and how long until it starts, from Google Calendar (and iCal calendars);
-    // hidden when nothing's coming up. Click (or right-click) for the calendar panel, which has
-    // a Join button while the call is on or about to start.
+    // hidden when nothing's coming up. Click (or right-click) for the agenda panel: the day's
+    // events, with a Join button while the call is on or about to start.
     // A ring that fills over the hour before it (drawn by meeting.py), then a short title and
     // the countdown; one block with one hover wash.
     "group/meeting": {

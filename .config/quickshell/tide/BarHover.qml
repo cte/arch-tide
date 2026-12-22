@@ -35,20 +35,15 @@ Scope {
     required property var power
     readonly property int barHeight: 40
     readonly property string run: Quickshell.env("XDG_RUNTIME_DIR")
-    // the open panel, by the block that opened it ("meeting" is the calendar opened from it)
-    readonly property string current: quick.open ? "quick"
-        : glance.open ? (glance.page === "calendar" && glance.opener === "meeting" ? "meeting" : glance.page)
-        : power.open ? "power" : ""
+    // the open panel, by the block that opens it (glance's pages are named for theirs)
+    readonly property string current: quick.open ? "quick" : glance.open ? glance.page : power.open ? "power" : ""
     // the open panel's block: power's menu lights quick settings only when it opened from there
     readonly property string lit: current === "power" ? (power.atCorner ? "quick" : "") : current
 
     function pick(which) {
         if (which === current) return;
         if (which === "quick") quick.toggle();
-        else if (which === "meeting" && glance.open && glance.page === "calendar") glance.opener = "meeting";
-        else if (which === "calendar" && glance.open && glance.page === "calendar") glance.opener = "clock";
-        else if (which === "meeting") glance.toggle("calendar", "meeting");
-        else if (which === "calendar" || which === "system") glance.toggle(which);
+        else if (which === "calendar" || which === "meeting" || which === "system") glance.toggle(which);
     }
     function closeCurrent() {
         if (current === "quick") quick.close();

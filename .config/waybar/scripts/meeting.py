@@ -20,7 +20,7 @@ that aren't focus time or out of office; all-day events don't count. The events 
 quickshell/tide/agenda.py (Google Calendar through gcal.py, and iCal calendars), read once a
 minute; it caches Google for a minute, so this and the glance panel share one fetch.
 
-Click: the calendar panel (glance.sh), with a Join button while the call is on or about to
+Click: the agenda panel (glance.sh meeting), with a Join button while the call is on or about to
 start (quickshell/tide/Glance.qml), which opens it through this script.
 
 Two alerts before each meeting (quickshell/tide/Notifications.qml), both with a Join button

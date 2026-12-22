@@ -57,7 +57,7 @@ fprintd-enroll
 
 ### Google Calendar
 
-The calendar panel's Today list and the bar's meeting countdown read Google Calendar through its API, read-only. Google needs an OAuth client of your own, made once (any machine can use the same one):
+The agenda panel and the bar's meeting countdown read Google Calendar through its API, read-only. Google needs an OAuth client of your own, made once (any machine can use the same one):
 
 1. In [Google Cloud Console](https://console.cloud.google.com/), create a project (say "Tide").
 2. APIs & Services, Library: turn on the **Google Calendar API**.
@@ -72,7 +72,7 @@ mv ~/Downloads/client_secret_*.json ~/.local/share/tide/google/client.json
 ~/.config/quickshell/tide/gcal.py login
 ```
 
-The sign-in opens your browser (or click "Sign in to Google" in the calendar panel). Once you're signed in, your account shows beside Today in the calendar panel: click it to open Google Calendar, switch accounts, or sign out (which also revokes Tide's access at Google). The client and the sign-in stay in `~/.local/share/tide/google/`, outside the repo. Events come from the calendars ticked in Google Calendar's sidebar, refreshed every minute; declined events are left out. iCal links in `~/.local/share/tide/calendars` still work alongside (see `quickshell/tide/agenda.py`).
+The sign-in opens your browser (or click "Sign in to Google" in the agenda panel). Once you're signed in, your account shows beside the day in the agenda panel: click it to open Google Calendar, switch accounts, or sign out (which also revokes Tide's access at Google). The client and the sign-in stay in `~/.local/share/tide/google/`, outside the repo. Events come from the calendars ticked in Google Calendar's sidebar, refreshed every minute; declined events are left out. iCal links in `~/.local/share/tide/calendars` still work alongside (see `quickshell/tide/agenda.py`).
 
 ### Other machines
 
@@ -130,9 +130,9 @@ Never edit `gen/` by hand. If the change touches the boot splash, rerun `sudo ~/
 | F10 | Airplane mode |
 | Super+A, or click the glyph beside the battery | Quick settings (scroll over the glyph for volume) |
 | Click what's playing in the bar | Quick settings, with the player: cover, seek bar, back / play / next; click the cover or title to bring the player forward. Middle-click the bar's title to play or pause |
-| Super+N, or click the clock | Calendar: the month, the weather, and today's events from Google Calendar (click one to open it; Join on a call that's on or about to start) |
+| Super+N, or click the clock | Calendar: the month and the weather; click a day for its events |
 | Click the sparklines | System: CPU, GPU, memory, disk and network, and the processes using the most CPU or memory, measured as btop does (click one to switch to its app; Quit on hover, click twice) |
-| Click the next meeting in the bar | Your day; while a call is on or starts within 10 minutes, a Join button tops the list (Enter joins too). Zoom calls open in the Zoom app. A heads-up with a soft chime 5 minutes before each meeting; a minute before, an alert that stays until you dismiss it, sounds, comes through Do not disturb, and has its own Join button (both alerts do) |
+| Click the next meeting in the bar | The agenda: today's events from Google Calendar (click one to open it); while a call is on or starts within 10 minutes, a Join button tops the list (Enter joins too). Zoom calls open in the Zoom app. A heads-up with a soft chime 5 minutes before each meeting; a minute before, an alert that stays until you dismiss it, sounds, comes through Do not disturb, and has its own Join button (both alerts do) |
 | Super+Backspace / Return | Dismiss / open the newest notification |
 | Super+Shift+D | Do not disturb |
 | Super+M, power key, or the power button in quick settings | Power menu (log out, restart, shut down…) |
