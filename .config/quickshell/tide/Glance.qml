@@ -1,7 +1,8 @@
 // Glance: the panel under the bar, in four pages, each under the block that opens it: the
 // calendar under the clock, the agenda under the next meeting (under the clock when there's
-// none), what's playing under the music icon, the system page at the top right under the
-// graphs (lined up with quick settings).
+// none), and at the top right, lined up with quick settings, what's playing (under the music
+// icon, and still when a new song's title changes the block's width) and the system page
+// (under the graphs).
 // Calendar page (click the clock, Super+N):
 //   calendar   this month, today in the accent colour; ‹ › change month, the wheel too. Days
 //              with events get a dot; click a day (today to 35 days on) for its agenda.
@@ -73,10 +74,8 @@ Scope {
     function showDay(d) { editing = false; acctMenu = false; day = d; page = "meeting"; }
     // The panel's x under a bar block (BarHover's sums, as Waybar lays out the centre), kept on screen
     function under(screenW, w) {
-        let c = page === "music" ? screenW : screenW / 2;
-        if (bar && page === "music") {
-            if (bar.musicWidth > 0) c = bar.musicCentre(screenW);
-        } else if (bar) {
+        let c = screenW / 2;
+        if (bar) {
             const left = Math.floor((screenW - bar.centreWidth) / 2);
             c = page === "meeting" && bar.meetingWidth > 0 ? left + bar.clockWidth + 2 + bar.meetingWidth / 2
                                                             : left + bar.clockWidth / 2;
@@ -738,7 +737,7 @@ Scope {
 
         Rectangle {
             id: box
-            x: gl.page === "system" ? parent.width - width - 12 : gl.under(parent.width, width)
+            x: gl.page === "system" || gl.page === "music" ? parent.width - width - 12 : gl.under(parent.width, width)
             anchors.top: parent.top
             anchors.topMargin: gl.open ? 8 : -2
             Behavior on anchors.topMargin { NumberAnimation { duration: Tide.normal; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve } }

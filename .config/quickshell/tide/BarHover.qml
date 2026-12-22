@@ -85,7 +85,6 @@ Scope {
     FileView { id: musicFile;   path: bh.run + "/tide-nowplaying-label.txt"; printErrors: false
                watchChanges: true; onFileChanged: reload() }
     readonly property real musicWidth: { const w = musicFile.loaded ? parseInt(musicFile.text()) : 0; return w > 0 ? w : 0; }
-    function musicCentre(screenW) { return screenW - 8 - controlsWidth - 2 - 70 - 2 - musicWidth / 2; }
 
     // ---- the right: battery's percentage shows at 25 % and below (config.jsonc) ----------
     readonly property var battery: UPower.displayDevice
