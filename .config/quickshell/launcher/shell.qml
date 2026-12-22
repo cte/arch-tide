@@ -818,7 +818,7 @@ ShellRoot {
                     contentHeight: column.height
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
-                    WheelScroll { flick: list }
+                    Scroller { id: listScroll; flick: list }
 
                     function ensureVisible() {
                         const it = rep.itemAt(root.selectable[root.selected]);
@@ -831,7 +831,7 @@ ShellRoot {
 
                     Column {
                         id: column
-                        width: list.width
+                        width: list.width - listScroll.gutter
                         Repeater {
                             id: rep
                             model: root.items

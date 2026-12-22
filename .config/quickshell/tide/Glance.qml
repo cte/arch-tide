@@ -1,6 +1,7 @@
-// Glance: the panel under the bar, in three pages, each under the block that opens it: the
+// Glance: the panel under the bar, in four pages, each under the block that opens it: the
 // calendar under the clock, the agenda under the next meeting (under the clock when there's
-// none), the system page at the top right under the graphs (lined up with quick settings).
+// none), what's playing under the music icon, the system page at the top right under the
+// graphs (lined up with quick settings).
 // Calendar page (click the clock, Super+N):
 //   calendar   this month, today in the accent colour; ‹ › change month, the wheel too. Days
 //              with events get a dot; click a day (today to 35 days on) for its agenda.
@@ -19,6 +20,12 @@
 //              "Sign in to Google" when Google Calendar is set up but not signed in (README,
 //              "Google Calendar"); once signed in, the account beside the day opens a menu:
 //              Open Google Calendar, Switch account, Sign out.
+// Music page (click the music icon or the song in the bar):
+//   the player   the player the bar shows (waybar/scripts/nowplaying.py: one that's playing,
+//                else a paused one that isn't a browser): cover, title, artist and album, the
+//                track's progress (click to seek), back / play-pause / next (Space, Left and
+//                Right too), and "Open Spotify" (or the player's name) to bring it forward; the
+//                cover and title do that too
 // System page (click the CPU/memory graphs):
 //   rings      CPU, GPU (amdgpu's gpu_busy_percent), memory and disk (/), and network
 //              throughput with the last minute as a sparkline; read every 2 s while open
@@ -28,8 +35,9 @@
 //              (click twice; Shift: force quit). The CPU column is a share of the whole
 //              machine, like the CPU ring. "Open btop" for everything.
 //   footer     the date, and how long the machine has been up
-// Toggle: Hyprland custom event "glance\ttoggle", "glance\tmeeting" or "glance\tsystem"
-//         (waybar/scripts/glance.sh), or qs -c tide ipc call glance toggle | meeting | system.
+// Toggle: Hyprland custom event "glance\ttoggle", "glance\tmeeting", "glance\tmusic" or
+//         "glance\tsystem" (waybar/scripts/glance.sh), or
+//         qs -c tide ipc call glance toggle | meeting | music | system.
 //         Another page's block switches to it.
 
 import QtQuick
@@ -37,6 +45,8 @@ import QtQuick.Shapes
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import Quickshell.Services.Mpris
+import Quickshell.Widgets
 import "png.js" as Png
 import Quickshell.Wayland
 
@@ -44,7 +54,7 @@ Scope {
     id: gl
 
     property bool open: false
-    property string page: "calendar"       // "calendar" (the clock), "meeting" (the agenda) or "system" (the graphs)
+    property string page: "calendar"       // "calendar" (the clock), "meeting" (the agenda), "music" or "system" (the graphs)
     property var bar: null                 // BarHover: where the clock and the meeting are in the bar
     property date day: new Date()          // the agenda's day: today, or one picked in the calendar
     property date today: new Date()
@@ -63,8 +73,10 @@ Scope {
     function showDay(d) { editing = false; acctMenu = false; day = d; page = "meeting"; }
     // The panel's x under a bar block (BarHover's sums, as Waybar lays out the centre), kept on screen
     function under(screenW, w) {
-        let c = screenW / 2;
-        if (bar) {
+        let c = page === "music" ? screenW : screenW / 2;
+        if (bar && page === "music") {
+            if (bar.musicWidth > 0) c = bar.musicCentre(screenW);
+        } else if (bar) {
             const left = Math.floor((screenW - bar.centreWidth) / 2);
             c = page === "meeting" && bar.meetingWidth > 0 ? left + bar.clockWidth + 2 + bar.meetingWidth / 2
                                                             : left + bar.clockWidth / 2;
@@ -79,6 +91,7 @@ Scope {
         target: "glance"
         function toggle(): void { gl.toggle("calendar"); }
         function meeting(): void { gl.toggle("meeting"); }
+        function music(): void { gl.toggle("music"); }
         function system(): void { gl.toggle("system"); }
         function close(): void { gl.close(); }
     }
@@ -87,7 +100,7 @@ Scope {
         function onRawEvent(event) {
             if (event.name !== "custom") return;
             const f = event.data.trim().split("\t");
-            if (f[0] === "glance") gl.toggle(f[1] === "system" || f[1] === "meeting" ? f[1] : "calendar");
+            if (f[0] === "glance") gl.toggle(["system", "meeting", "music"].includes(f[1]) ? f[1] : "calendar");
         }
     }
 
@@ -100,7 +113,8 @@ Scope {
         "map-pin": 0xE111, "pencil": 0xE1F9, "search": 0xE151, "loader-circle": 0xE10A,
         "arrow-down": 0xE042, "arrow-up": 0xE04A, "gpu": 0xE66A, "x": 0xE1B2,
         "terminal": 0xE181, "app-window": 0xE426, "cog": 0xE30B,
-        "chevron-down": 0xE06D, "log-out": 0xE10E, "arrow-left-right": 0xE24A, "calendar": 0xE063
+        "chevron-down": 0xE06D, "log-out": 0xE10E, "arrow-left-right": 0xE24A, "calendar": 0xE063,
+        "music": 0xE122, "play": 0xE13C, "pause": 0xE12E, "skip-back": 0xE15F, "skip-forward": 0xE160
     })
     function glyph(name) { return String.fromCodePoint(ic[name] || ic["cloud"]); }
 
@@ -235,6 +249,37 @@ Scope {
     Timer {     // roll over at midnight while open
         interval: 60000; running: gl.open; repeat: true
         onTriggered: { const d = new Date(); if (d.toDateString() !== gl.today.toDateString()) gl.today = d; }
+    }
+
+    // ---- music (MPRIS: Spotify, browsers, ...) -------------------------------------------
+    // The player the bar shows (nowplaying.py): one that's playing, else a paused one that
+    // isn't a browser (a paused video tab lingers), else any with a track. Players without a
+    // title are skipped: a browser tab that once played something lingers untitled.
+    readonly property var player: {
+        const ps = Mpris.players.values.filter(p => p.trackTitle);
+        for (const p of ps) if (p.isPlaying) return p;
+        const browser = /chrom|firefox|brave|vivaldi|edge|opera|zen/i;
+        const kept = ps.filter(p => !browser.test((p.identity || "") + " " + (p.dbusName || "")));
+        return kept.length ? kept[0] : ps.length ? ps[0] : null;
+    }
+    Timer {   // MPRIS doesn't stream the position; ask for it while it can move
+        running: gl.open && gl.page === "music" && gl.player !== null && gl.player.isPlaying
+        interval: 1000; repeat: true
+        onTriggered: gl.player.positionChanged()
+    }
+    // Bring the player's window forward (Spotify can't raise itself, so find its window by
+    // the app's name, which is its window class)
+    function showPlayer() {
+        const p = player;
+        if (!p) return;
+        close();
+        if (p.canRaise) p.raise();
+        const cls = (p.desktopEntry || p.identity || "").replace(/[^A-Za-z0-9_.-]/g, "");
+        if (cls) Quickshell.execDetached(["hyprctl", "dispatch", 'hl.dsp.focus({ window = "class:(?i)^' + cls + '$" })']);
+    }
+    function mmss(s) {
+        s = Math.max(0, Math.floor(s));
+        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     }
 
     // ---- system ------------------------------------------------------------------------
@@ -699,7 +744,7 @@ Scope {
             Behavior on anchors.topMargin { NumberAnimation { duration: Tide.normal; easing.type: Easing.BezierSpline; easing.bezierCurve: Tide.curve } }
             opacity: gl.open ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: gl.open ? Tide.normal : Tide.fast } }
-            width: gl.page === "system" ? 560 : gl.page === "meeting" ? 380 : 304
+            width: gl.page === "system" ? 560 : gl.page === "meeting" ? 380 : gl.page === "music" ? 340 : 304
             height: content.height + 36
             radius: Tide.radiusPanel
             color: Tide.glass
@@ -709,6 +754,9 @@ Scope {
 
             Keys.onEscapePressed: { if (gl.editing) gl.editing = false; else gl.close(); }
             Keys.onReturnPressed: if (gl.page === "meeting" && gl.viewingToday) gl.joinLive()   // Enter joins the call on the card
+            Keys.onSpacePressed: if (gl.page === "music" && gl.player) gl.player.togglePlaying()
+            Keys.onLeftPressed: if (gl.page === "music" && gl.player && gl.player.canGoPrevious) gl.player.previous()
+            Keys.onRightPressed: if (gl.page === "music" && gl.player && gl.player.canGoNext) gl.player.next()
             MouseArea { anchors.fill: parent }           // clicks on the panel don't close it
 
             Column {
@@ -1082,7 +1130,7 @@ Scope {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             visible: dayCol.height > 0
-                            WheelScroll { flick: dayList }
+                            Scroller { id: dayScroll; flick: dayList }
                             // Opening the panel scrolls to what's on now or next (all-day events sit above)
                             function settle() {
                                 let y = 0;
@@ -1101,16 +1149,9 @@ Scope {
                                 function onDayChanged() { if (gl.open) Qt.callLater(dayList.settle); }
                                 function onAgendaChanged() { if (gl.open && dayList.contentY === 0) Qt.callLater(dayList.settle); }
                             }
-                            Rectangle {     // where the list is, when it scrolls
-                                parent: dayList
-                                visible: dayList.contentHeight > dayList.height + 1
-                                x: dayList.width - 2; width: 2; radius: 1; color: Tide.line
-                                height: Math.max(20, dayList.height * dayList.height / dayList.contentHeight)
-                                y: (dayList.height - height) * dayList.contentY / Math.max(1, dayList.contentHeight - dayList.height)
-                            }
                             Column {
                                 id: dayCol
-                                width: dayList.width
+                                width: dayList.width - dayScroll.gutter
                                 spacing: 2
                                 Repeater {
                                     id: dayRepeater
@@ -1196,6 +1237,102 @@ Scope {
                                 }
                             }
                         }
+                    }
+                }
+
+                // ------------------------------------------------------ music page (now playing)
+                Column {
+                    visible: gl.page === "music"
+                    width: parent.width
+                    spacing: 16
+                    Label { visible: !gl.player; text: "Nothing playing"; color: Tide.dim; font.pixelSize: Tide.sizeSmall }
+                    Item {
+                        visible: !!gl.player
+                        width: parent.width; height: 76
+                        ClippingRectangle {
+                            id: art
+                            width: 76; height: 76; radius: 12
+                            color: "#0b3446"
+                            Rectangle {
+                                anchors.fill: parent
+                                gradient: Gradient {
+                                    GradientStop { position: 0; color: "#0b3446" }
+                                    GradientStop { position: 1; color: "#147a95" }
+                                }
+                            }
+                            Glyph { anchors.centerIn: parent; name: "music"; font.pixelSize: 26; color: Tide.soft; visible: cover.status !== Image.Ready }
+                            Image { id: cover; anchors.fill: parent; source: gl.player ? gl.player.trackArtUrl : ""
+                                    fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize { width: 152; height: 152 } }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: gl.showPlayer() }
+                        }
+                        Column {
+                            anchors { left: art.right; leftMargin: 14; right: parent.right; verticalCenter: parent.verticalCenter }
+                            spacing: 2
+                            Label { width: Math.min(implicitWidth, parent.width); text: gl.player ? gl.player.trackTitle : ""
+                                    font.weight: Font.DemiBold; font.pixelSize: Tide.sizeTitle
+                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: gl.showPlayer() } }
+                            Label { width: parent.width; visible: text !== ""; color: Tide.soft; font.pixelSize: Tide.sizeSmall
+                                    text: gl.player ? gl.player.trackArtist : "" }
+                            Label { width: parent.width; visible: text !== ""; color: Tide.dim; font.pixelSize: 11
+                                    text: gl.player ? gl.player.trackAlbum : "" }
+                        }
+                    }
+                    Item {     // the track's progress; click to seek
+                        visible: !!gl.player && gl.player.lengthSupported && gl.player.length > 0
+                        width: parent.width; height: 24
+                        Rectangle {
+                            id: seek
+                            width: parent.width; height: 4; radius: 2; color: Tide.line
+                            Rectangle { height: 4; radius: 2; color: Tide.fg
+                                        width: gl.player && gl.player.length > 0 ? seek.width * Math.min(1, gl.player.position / gl.player.length) : 0 }
+                            MouseArea { anchors.fill: parent; anchors.margins: -8; enabled: !!gl.player && gl.player.canSeek
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: (m) => gl.player.position = gl.player.length * Math.max(0, Math.min(1, (m.x - 8) / seek.width)) }
+                        }
+                        Label { anchors { left: parent.left; bottom: parent.bottom } color: Tide.dim; font.pixelSize: 11
+                                font.features: { "tnum": 1 }; text: gl.player ? gl.mmss(gl.player.position) : "" }
+                        Label { anchors { right: parent.right; bottom: parent.bottom } color: Tide.dim; font.pixelSize: 11
+                                font.features: { "tnum": 1 }; text: gl.player ? gl.mmss(gl.player.length) : "" }
+                    }
+                    Row {      // back, play / pause, next
+                        visible: !!gl.player
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 20
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 40; height: 40; radius: 20
+                            readonly property bool can: !!gl.player && gl.player.canGoPrevious
+                            opacity: can ? 1 : 0.35
+                            color: backMouse2.containsMouse && can ? Tide.hilite : "transparent"
+                            Glyph { anchors.centerIn: parent; name: "skip-back"; font.pixelSize: 18 }
+                            MouseArea { id: backMouse2; anchors.fill: parent; hoverEnabled: true; cursorShape: parent.can ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        onClicked: if (parent.can) gl.player.previous() }
+                        }
+                        Rectangle {
+                            width: 48; height: 48; radius: 24
+                            color: playMouse.containsMouse ? Tide.accent : Tide.fg
+                            Glyph { anchors.centerIn: parent; name: gl.player && gl.player.isPlaying ? "pause" : "play"; color: Tide.base; font.pixelSize: 20 }
+                            MouseArea { id: playMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                        onClicked: if (gl.player) gl.player.togglePlaying() }
+                        }
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 40; height: 40; radius: 20
+                            readonly property bool can: !!gl.player && gl.player.canGoNext
+                            opacity: can ? 1 : 0.35
+                            color: nextMouse.containsMouse && can ? Tide.hilite : "transparent"
+                            Glyph { anchors.centerIn: parent; name: "skip-forward"; font.pixelSize: 18 }
+                            MouseArea { id: nextMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: parent.can ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                        onClicked: if (parent.can) gl.player.next() }
+                        }
+                    }
+                    Label {    // bring the player forward
+                        visible: !!gl.player
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "Open " + (gl.player ? gl.player.identity : "")
+                        color: openMouse.containsMouse ? Tide.fg : Tide.accent; font.pixelSize: Tide.sizeSmall
+                        MouseArea { id: openMouse; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor; onClicked: gl.showPlayer() }
                     }
                 }
 
@@ -1462,8 +1599,10 @@ Scope {
                     }
                 }
 
-                Rectangle { width: parent.width; height: 1; color: Tide.line }
+                // the date and uptime, under the calendar and the system page
+                Rectangle { visible: gl.page === "calendar" || gl.page === "system"; width: parent.width; height: 1; color: Tide.line }
                 Item {
+                    visible: gl.page === "calendar" || gl.page === "system"
                     width: parent.width; height: 16
                     Label { x: 4; text: gl.today.toLocaleDateString(Qt.locale(), "dddd, MMMM d"); color: Tide.dim; font.pixelSize: Tide.sizeSmall }
                     Label { anchors.right: parent.right; anchors.rightMargin: 4; text: gl.upText(); color: Tide.dim; font.pixelSize: Tide.sizeSmall }

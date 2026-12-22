@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Waybar: what's playing (Spotify, or any MPRIS player with a track), left of the alert icons.
+"""Waybar: what's playing (Spotify, or any MPRIS player with a track), left of the graphs.
 
     (music) Song title       playing: the title, cut to 24 letters
     (music)                  paused: the icon alone, dimmer (class "paused"), so a paused
@@ -9,13 +9,16 @@
 
 Players without a title are skipped: a browser tab that once played something lingers as an
 untitled player. One that's playing wins, as on quick settings' now-playing card (quickshell/
-tide/QuickSettings.qml). Event-driven through libplayerctl, so it costs nothing
-while idle. Hover for the title, artist and album.
+tide/Glance.qml's music panel). Event-driven through libplayerctl, so it costs nothing
+while idle.
+
+Click: the music panel (quickshell/tide/Glance.qml), with the cover and the controls; Tide
+answers the pointer here (BarHover.qml), so this writes the block's width, measured as Waybar
+lays it out (textwidth.py), to $XDG_RUNTIME_DIR/tide-nowplaying-label.txt (nothing: hidden).
 
     nowplaying.py          run continuously as a custom module (return-type json)
-    nowplaying.py open     click: bring Spotify forward (its workspace too), or start it
+    nowplaying.py open     bring Spotify forward (its workspace too), or start it
     nowplaying.py toggle   middle-click: play or pause the player shown
-Quick settings has the full controls.
 """
 import html
 import json
@@ -23,6 +26,8 @@ import os
 import signal
 import subprocess
 import sys
+
+import textwidth
 
 try:
     import gi
@@ -40,7 +45,17 @@ except (ImportError, ValueError):
 ICON = ""                 # Lucide: music
 TITLE_MAX = 24
 BROWSERS = ("chromium", "chrome", "firefox", "brave", "vivaldi", "edge", "opera", "zen")
-SHOWN = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "tide-nowplaying.txt")
+RUN = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+SHOWN = os.path.join(RUN, "tide-nowplaying.txt")
+LABEL = os.path.join(RUN, "tide-nowplaying-label.txt")
+PAD = {"playing": 8 + 10, "paused": 8 + 8}      # style.css: #custom-nowplaying's padding
+
+
+def show_width(text, cls):
+    """The block's width in the bar, for BarHover.qml; nothing when hidden."""
+    w = textwidth.width(text) if text else None
+    with open(LABEL, "w", encoding="utf-8") as f:
+        f.write(str(w + PAD[cls]) if w else "")
 
 
 def field(get):
@@ -65,6 +80,7 @@ def render(players):
     with open(SHOWN, "w", encoding="utf-8") as f:
         f.write(p.props.player_name if p else "")
     if not p:
+        show_width("", "")
         return {"text": ""}
     playing = p.props.playback_status == Playerctl.PlaybackStatus.PLAYING
     title, artist, album = field(p.get_title), field(p.get_artist), field(p.get_album)
@@ -73,9 +89,10 @@ def render(players):
     icon = f"<span font_family='lucide'>{ICON}</span>"
     tip = "\n".join(x for x in [html.escape(title), html.escape("  ·  ".join(x for x in [artist, album] if x))] if x)
     tip += "\n" + ("Playing" if playing else "Paused") + f" in {html.escape(p.props.player_name.title())}"
-    tip += "\nClick to open Spotify  ·  middle-click to " + ("pause" if playing else "play")
-    return {"text": f"{icon}  {html.escape(short)}" if playing else icon,
-            "class": "playing" if playing else "paused", "tooltip": tip}
+    tip += "\nClick for the controls  ·  middle-click to " + ("pause" if playing else "play")
+    text, cls = (f"{icon}  {html.escape(short)}", "playing") if playing else (icon, "paused")
+    show_width(text, cls)
+    return {"text": text, "class": cls, "tooltip": tip}
 
 
 def main():

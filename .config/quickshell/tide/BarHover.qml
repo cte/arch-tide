@@ -1,12 +1,11 @@
-// The bar's panel blocks, as with macOS's menu bar: the clock, the next meeting, the graphs, and
-// battery with quick settings each open a panel, and Tide, not Waybar, answers the pointer on
-// them. A clear strip over each bar holds the four blocks. It lights a block on hover and keeps
+// The bar's panel blocks, as with macOS's menu bar: the clock, the next meeting, what's playing,
+// the graphs, and battery with quick settings each open a panel, and Tide, not Waybar, answers
+// the pointer on them. A clear strip over each bar holds the five blocks. It lights a block on hover and keeps
 // the open panel's block lit, both at once, with no fade; while a panel is open, moving onto
 // another of the blocks opens its panel instead, and clicking the open panel's block closes it.
 // Waybar used to light their hover itself, and every open and close passed the light between
 // the two programs, which never quite meet: the block blinked or flashed brighter for a frame.
-// Everything else in the bar (workspaces, the app drawer, the alert icons, now playing) is
-// still Waybar's. The strip stands aside for fullscreen windows, as the bar does.
+// Everything else in the bar (workspaces, the app drawer, the alert icons) is still Waybar's. The strip stands aside for fullscreen windows, as the bar does.
 //   The light is Waybar's hover colour and shape (5 px from the top, 28 tall, radius 7), at the
 //   blocks' places, measured from the bar (keep them in step with waybar/style.css and
 //   config.jsonc):
@@ -18,7 +17,9 @@
 //     text plus 20 px; the meeting, its text plus 40 (padding and the ring).
 //   - the right: the power mode, battery and quick settings end 8 px from the edge, 32 px an
 //     icon (more when the battery shows its percentage); the graphs are the 70 px before them,
-//     2 px apart. Scrolling there sets the volume, as it did in Waybar. The power menu has no
+//     2 px apart. Scrolling there sets the volume, as it did in Waybar. What's playing comes
+//     just before the graphs, 2 px apart, as wide as nowplaying.py says (tide-nowplaying-
+//     label.txt, measured with Pango as Waybar lays it out); middle-click plays or pauses. The power menu has no
 //     block of its own: it opens from quick settings, in the same corner, which stays lit.
 
 import QtQuick
@@ -37,17 +38,18 @@ Scope {
     readonly property string run: Quickshell.env("XDG_RUNTIME_DIR")
     // the open panel, by the block that opens it (glance's pages are named for theirs)
     readonly property string current: quick.open ? "quick" : glance.open ? glance.page : power.open ? "power" : ""
+    readonly property var glancePages: ["calendar", "meeting", "music", "system"]
     // the open panel's block: power's menu lights quick settings only when it opened from there
     readonly property string lit: current === "power" ? (power.atCorner ? "quick" : "") : current
 
     function pick(which) {
         if (which === current) return;
         if (which === "quick") quick.toggle();
-        else if (which === "calendar" || which === "meeting" || which === "system") glance.toggle(which);
+        else if (glancePages.includes(which)) glance.toggle(which);
     }
     function closeCurrent() {
         if (current === "quick") quick.close();
-        else if (current === "calendar" || current === "meeting" || current === "system") glance.close();
+        else if (glancePages.includes(current)) glance.close();
         else if (current === "power") power.open = false;
     }
 
@@ -75,6 +77,12 @@ Scope {
     // With no meeting, the meeting group stays in Waybar's row: 1px wide (the ring's empty
     // box), 2px from the clock.
     readonly property real centreWidth: clockWidth + 2 + (meetingWidth || 1)
+
+    // ---- the right: what's playing, its width from nowplaying.py (0: nothing) -----------
+    FileView { id: musicFile;   path: bh.run + "/tide-nowplaying-label.txt"; printErrors: false
+               watchChanges: true; onFileChanged: reload() }
+    readonly property real musicWidth: { const w = musicFile.loaded ? parseInt(musicFile.text()) : 0; return w > 0 ? w : 0; }
+    function musicCentre(screenW) { return screenW - 8 - controlsWidth - 2 - 70 - 2 - musicWidth / 2; }
 
     // ---- the right: battery's percentage shows at 25 % and below (config.jsonc) ----------
     readonly property var battery: UPower.displayDevice
@@ -104,8 +112,8 @@ Scope {
             implicitHeight: bh.barHeight
             exclusionMode: ExclusionMode.Ignore                 // over the bar, not below it
             color: "transparent"
-            function zone(n) { return ({ calendar: zClock, meeting: zMeeting, system: zGraphs, quick: zQuick })[n] || null; }
-            mask: Region { Region { item: zClock } Region { item: zMeeting } Region { item: zGraphs } Region { item: zQuick } }
+            function zone(n) { return ({ calendar: zClock, meeting: zMeeting, music: zMusic, system: zGraphs, quick: zQuick })[n] || null; }
+            mask: Region { Region { item: zClock } Region { item: zMeeting } Region { item: zMusic } Region { item: zGraphs } Region { item: zQuick } }
             WlrLayershell.namespace: "tide-barhover"
             WlrLayershell.layer: WlrLayer.Top                  // in front of Waybar: hypr/hyprland.lua
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -127,6 +135,12 @@ Scope {
                 }
             }
             Zone { id: zGraphs;  strip: strip; name: "system";   x: zQuick.x - 2 - width; width: 70 }
+            Zone { id: zMusic;   strip: strip; name: "music";    x: zGraphs.x - 2 - width; width: bh.musicWidth; visible: width > 0
+                TapHandler {
+                    acceptedButtons: Qt.MiddleButton
+                    onTapped: Quickshell.execDetached([Quickshell.env("HOME") + "/.config/waybar/scripts/nowplaying.py", "toggle"])
+                }
+            }
         }
     }
 

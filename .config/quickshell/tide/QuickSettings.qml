@@ -1,6 +1,6 @@
 // Quick settings: one glass panel at the top right, under the bar.
-// Open/close: Hyprland custom event "quick\ttoggle" (the bar's system icons and its
-// now-playing chip send it via ~/.config/waybar/scripts/quick-settings.sh).
+// Open/close: Hyprland custom event "quick\ttoggle" (the bar's system icons send it via
+// ~/.config/waybar/scripts/quick-settings.sh). What's playing has its own panel: Glance.qml.
 //
 //   header      battery, then lock / sleep / power menu
 //   tiles       Wi-Fi, Bluetooth, stay awake, power mode, airplane mode, do not disturb;
@@ -8,8 +8,6 @@
 //               to stay awake: until turned off, or 30 min to 4 h, which then turns itself off)
 //   sliders     volume (its chevron opens Sound: output device, microphone level, mute
 //               and input device) and brightness
-//   now playing any MPRIS player (Spotify, browsers, ...), when one is around; click the cover
-//               or title to bring the player forward
 //   notifications  the list from Notifications.qml, newest first, grouped by app
 //
 // Escape (or a click outside) closes it; on a list page Escape goes back first.
@@ -24,7 +22,6 @@ import Quickshell.Bluetooth
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Networking
-import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import Quickshell.Services.UPower
 import Quickshell.Wayland
@@ -405,33 +402,6 @@ Scope {
     function setBrightness(v) {
         brightness = Math.max(0.05, v);
         Quickshell.execDetached(["brightnessctl", "-c", "backlight", "-e4", "-q", "set", Math.round(brightness * 100) + "%"]);
-    }
-
-    // ---- now playing -----------------------------------------------------------------
-    readonly property var player: {
-        // only players with a track: a browser tab that once played something lingers untitled
-        const ps = Mpris.players.values.filter(p => p.trackTitle);
-        for (const p of ps) if (p.isPlaying) return p;
-        return ps.length ? ps[0] : null;
-    }
-    Timer {   // MPRIS doesn't stream the position; ask for it while it can move
-        running: qs.open && qs.player !== null && qs.player.isPlaying
-        interval: 1000; repeat: true
-        onTriggered: qs.player.positionChanged()
-    }
-    // The cover or title: bring the player's window forward (Spotify can't raise itself, so
-    // find its window by the app's name, which is its window class)
-    function showPlayer() {
-        const p = player;
-        if (!p) return;
-        close();
-        if (p.canRaise) p.raise();
-        const cls = (p.desktopEntry || p.identity || "").replace(/[^A-Za-z0-9_.-]/g, "");
-        if (cls) Quickshell.execDetached(["hyprctl", "dispatch", 'hl.dsp.focus({ window = "class:(?i)^' + cls + '$" })']);
-    }
-    function clock(s) {
-        s = Math.max(0, Math.floor(s));
-        return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     }
 
     // ====================================================================================
@@ -846,82 +816,6 @@ Scope {
                             }
                         }
 
-                        Divider { visible: qs.player !== null }
-                        Column {   // now playing
-                            visible: qs.player !== null
-                            width: parent.width; spacing: 8
-                            Item {
-                                width: parent.width; height: 64
-                                ClippingRectangle {
-                                    id: art
-                                    width: 64; height: 64; radius: 12
-                                    color: "#0b3446"
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        gradient: Gradient {
-                                            GradientStop { position: 0; color: "#0b3446" }
-                                            GradientStop { position: 1; color: "#147a95" }
-                                        }
-                                    }
-                                    Glyph { anchors.centerIn: parent; name: "music"; font.pixelSize: 22; color: Tide.soft; visible: cover.status !== Image.Ready }
-                                    Image { id: cover; anchors.fill: parent; source: qs.player ? qs.player.trackArtUrl : ""
-                                            fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize { width: 128; height: 128 } }
-                                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: qs.showPlayer() }
-                                }
-                                Column {
-                                    anchors { left: art.right; leftMargin: 12; right: parent.right; verticalCenter: parent.verticalCenter }
-                                    spacing: 1
-                                    Label { width: parent.width; text: qs.player ? qs.player.trackTitle : ""
-                                            font.weight: Font.DemiBold; font.pixelSize: Tide.sizeTitle
-                                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: qs.showPlayer() } }
-                                    Label { width: parent.width; color: Tide.dim; font.pixelSize: Tide.sizeSmall
-                                            text: qs.player ? [qs.player.trackArtist, qs.player.identity].filter(x => x).join(" · ") : "" }
-                                    Item {
-                                        width: parent.width; height: 18
-                                        visible: qs.player !== null && qs.player.lengthSupported && qs.player.length > 0
-                                        Label { id: posL; anchors.verticalCenter: parent.verticalCenter; color: Tide.faint; font.pixelSize: 10
-                                                text: qs.player ? qs.clock(qs.player.position) : "" }
-                                        Rectangle {
-                                            id: bar
-                                            anchors { left: posL.right; leftMargin: 8; right: lenL.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                                            height: 4; radius: 2; color: Tide.line
-                                            Rectangle { height: 4; radius: 2; color: Tide.fg
-                                                        width: qs.player && qs.player.length > 0 ? bar.width * Math.min(1, qs.player.position / qs.player.length) : 0 }
-                                            MouseArea { anchors.fill: parent; anchors.margins: -6; enabled: qs.player !== null && qs.player.canSeek
-                                                        cursorShape: Qt.PointingHandCursor
-                                                        onClicked: (m) => qs.player.position = qs.player.length * Math.max(0, Math.min(1, m.x / bar.width)) }
-                                        }
-                                        Label { id: lenL; anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                                color: Tide.faint; font.pixelSize: 10; text: qs.player ? qs.clock(qs.player.length) : "" }
-                                    }
-                                }
-                            }
-                            Row {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                spacing: 10
-                                RoundButton { icon: "skip-back"; color: "transparent"; opacity: qs.player && qs.player.canGoPrevious ? 1 : 0.35
-                                              onClicked: if (qs.player && qs.player.canGoPrevious) qs.player.previous() }
-                                Rectangle {
-                                    id: playPause
-                                    activeFocusOnTab: visible
-                                    Keys.onPressed: (ev) => { if (qs.isPress(ev)) { if (qs.player) qs.player.togglePlaying(); ev.accepted = true; }
-                                                              else qs.navKey(playPause, ev, false); }
-                                    Rectangle {        // keyboard focus ring
-            anchors { fill: parent; margins: -3 }
-            radius: (parent && parent.radius !== undefined ? parent.radius : 8) + 3
-            color: "transparent"; border { color: Tide.accent; width: 2 }
-            visible: !!parent && parent.activeFocus && qs.kbd
-        }
-                                    width: 36; height: 36; radius: 18; color: ppMouse.containsMouse ? Tide.accent : Tide.fg
-                                    Glyph { anchors.centerIn: parent; name: qs.player && qs.player.isPlaying ? "pause" : "play"; color: Tide.base }
-                                    MouseArea { id: ppMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                                                onClicked: if (qs.player) qs.player.togglePlaying() }
-                                }
-                                RoundButton { icon: "skip-forward"; color: "transparent"; opacity: qs.player && qs.player.canGoNext ? 1 : 0.35
-                                              onClicked: if (qs.player && qs.player.canGoNext) qs.player.next() }
-                            }
-                        }
-
                         Divider {}
                         Item {     // notifications: heading
                             width: parent.width; height: 18
@@ -941,10 +835,10 @@ Scope {
                             contentHeight: noteList.implicitHeight
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
-                            WheelScroll { flick: noteFlick }
+                            Scroller { id: noteScroll; flick: noteFlick }
                             Column {
                                 id: noteList
-                                width: parent.width
+                                width: noteFlick.width - noteScroll.gutter
                                 spacing: 6
                                 Repeater {
                                     model: qs.showAll ? qs.groups : qs.groups.slice(0, 3)
