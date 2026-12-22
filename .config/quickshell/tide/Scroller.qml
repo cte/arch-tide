@@ -31,6 +31,8 @@ Item {
     // The direction is always the wheel's (angleDelta: positive is up).
     WheelHandler {
         target: null
+        // any device: the default is mice only, and Qt on Wayland didn't count the mouse's wheel
+        acceptedDevices: PointerDevice.AllDevices
         onWheel: (e) => {
             const a = e.angleDelta.y, px = e.pixelDelta.y;
             if (a === 0 && px === 0) return;
