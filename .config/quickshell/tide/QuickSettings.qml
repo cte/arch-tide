@@ -934,12 +934,14 @@ Scope {
                         Label { visible: qs.notes.list.length === 0; x: 4; text: qs.notes.quiet ? "No notifications · Do not disturb is on" : "No notifications"
                                 color: Tide.faint; font.pixelSize: Tide.sizeSmall }
                         Flickable {     // notifications: the list, scrolling past ~4 cards
+                            id: noteFlick
                             visible: qs.notes.list.length > 0
                             width: parent.width
                             height: Math.min(noteList.implicitHeight, 360)
                             contentHeight: noteList.implicitHeight
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
+                            WheelScroll { flick: noteFlick }
                             Column {
                                 id: noteList
                                 width: parent.width

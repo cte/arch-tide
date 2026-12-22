@@ -818,6 +818,7 @@ ShellRoot {
                     contentHeight: column.height
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
+                    WheelScroll { flick: list }
 
                     function ensureVisible() {
                         const it = rep.itemAt(root.selectable[root.selected]);

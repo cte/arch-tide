@@ -1082,6 +1082,7 @@ Scope {
                             clip: true
                             boundsBehavior: Flickable.StopAtBounds
                             visible: dayCol.height > 0
+                            WheelScroll { flick: dayList }
                             // Opening the panel scrolls to what's on now or next (all-day events sit above)
                             function settle() {
                                 let y = 0;
