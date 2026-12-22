@@ -6,6 +6,8 @@
     (ring) Design rev…  in 4m      5 minutes or less: in the accent colour (class "soon")
     (ring) Design rev…  20m left   while it's on (class "on"), the ring draining as it runs,
                                    unless the next starts within 5 minutes
+    (ring) Standup  tomorrow 9:30 AM   once today's are over: tomorrow's first (class
+                                   "tomorrow"), dim, the ring empty
 
 The title is cut to 12 letters; hover for the whole title and the time. The ring is a small
 PNG ($XDG_RUNTIME_DIR/tide-meeting.png), shown by Waybar's image#meeting beside this text:
@@ -13,7 +15,7 @@ this script writes it and tide-meeting.txt (the image's path, or nothing to hide
 It also writes the text, without markup, to tide-meeting-label.txt ("title<TAB>countdown", or
 nothing): quickshell/tide/BarHover.qml measures it to find the clock beside it.
 
-Hidden when nothing is coming up. Meetings are timed events you haven't declined, marked busy,
+Hidden when nothing is coming up today or tomorrow. Meetings are timed events you haven't declined, marked busy,
 that aren't focus time or out of office; all-day events don't count. The events come from
 quickshell/tide/agenda.py (Google Calendar through gcal.py, and iCal calendars), read once a
 minute; it caches Google for a minute, so this and the glance panel share one fetch.
@@ -81,7 +83,7 @@ def load():
 
 
 def pick(events, now):
-    """(event, "next" | "soon" | "on"), or (None, "")."""
+    """(event, "next" | "soon" | "on" | "tomorrow"), or (None, "")."""
     meetings = sorted((e for e in events if e.get("meeting")), key=lambda e: e["start"])
     on = [e for e in meetings if e["start"] <= now < e["end"]]
     nxt = next((e for e in meetings if e["start"] > now), None)
@@ -91,6 +93,8 @@ def pick(events, now):
         return nxt, "soon" if nxt["start"] - now <= SOON else "next"
     if on:
         return on[-1], "on"
+    if nxt and nxt["start"] < (midnight + timedelta(days=1)).timestamp() * 1000:
+        return nxt, "tomorrow"     # nothing left today, so this is tomorrow's first
     return None, ""
 
 
@@ -193,14 +197,15 @@ def render(events, now):
         frac = (e["end"] - now) / max(1, e["end"] - e["start"])
     else:
         frac = 1 - (e["start"] - now) / FILL_OVER
-    show_ring((round(max(0.0, min(1.0, frac)) * 48) / 48, mode))
+    show_ring((round(max(0.0, min(1.0, frac)) * 48) / 48, "next" if mode == "tomorrow" else mode))
     t = e["title"].strip()
     title = t if len(t) <= TITLE_MAX else t[:TITLE_MAX - 1].rstrip() + "…"
-    when = f"{dur(e['end'] - now)} left" if mode == "on" else f"in {dur(e['start'] - now)}"
+    when = (f"{dur(e['end'] - now)} left" if mode == "on" else
+            f"tomorrow {clock(e['start'])}" if mode == "tomorrow" else f"in {dur(e['start'] - now)}")
     text = f"{html.escape(title)}<span alpha='{DIM}' font_features='tnum'>  {when}</span>"
     w = textwidth.width(text)
     show_label(f"{title}\t{when}" + (f"\t{w}" if w else ""))
-    tip = f"{e['title']}\n{clock(e['start'])} – {clock(e['end'])}"
+    tip = f"{e['title']}\n{'Tomorrow, ' if mode == 'tomorrow' else ''}{clock(e['start'])} – {clock(e['end'])}"
     if e.get("location") and not e["location"].startswith("http"):
         tip += f"\n{e['location']}"
     tip += f"\nClick to see your day and join on {call_name(e['video'])}" if e.get("video") else "\nClick to see your day"
