@@ -35,8 +35,15 @@ ShellRoot {
 
     // ---- look (Tide) -------------------------------------------------------------
     readonly property int    stripHeight: 208     // workspace miniatures, including their margins
-    readonly property int    miniW: 186
-    readonly property int    miniH: 124
+    readonly property int    stripGap: 26
+    // Workspace miniatures: 186 wide, smaller when that many (up to 10, plus the scratchpad's
+    // card) would not fit across the screen, in the monitor's proportions.
+    readonly property int    miniW: {
+        const extra = scratch.length > 0 ? 120 + stripGap : 0;
+        const room = areaW - 48 - extra - (strip.length - 1) * stripGap;
+        return Math.floor(Math.min(186, room / Math.max(1, strip.length)));
+    }
+    readonly property int    miniH: Math.round(miniW * monH / monW)
     readonly property int    margin:      56      // around the window grid
     readonly property int    gap:         44      // between windows
     readonly property int    labelSpace:  46      // the card header above each window
@@ -553,7 +560,7 @@ ShellRoot {
             opacity: root.spread ? 1 : 0
             Behavior on y { NumberAnimation { duration: root.duration; easing.type: Easing.BezierSpline; easing.bezierCurve: root.curve } }
             Behavior on opacity { NumberAnimation { duration: root.duration } }
-            spacing: 26
+            spacing: root.stripGap
             Repeater {
                 model: root.strip.length              // a count, so the cards (and their pictures) stay put
                 delegate: Item {
