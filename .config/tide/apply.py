@@ -2,7 +2,7 @@
 """Write Tide's design tokens (tide.toml) out in each app's own format, into gen/.
 
     ~/.config/tide/apply.py            regenerate gen/*
-    ~/.config/tide/apply.py --reload   ... and reload Hyprland, Waybar, Ghostty
+    ~/.config/tide/apply.py --reload   ... and reload Hyprland, Waybar, Ghostty, btop
                                        (Quickshell reloads by itself when its files change)
 
 It also applies the cursor (tide.toml [cursor]) outside gen/: GTK's cursor settings and
@@ -147,6 +147,32 @@ export FZF_DEFAULT_OPTS="--color=bg:-1,bg+:{sh['hover']},fg:{p[7]},fg+:{c['fg']}
  --color=info:{p[8]},prompt:{c['accent']},pointer:{c['accent']},marker:{c['ok']},spinner:{c['accent']},header:{sh['dim']} \\
  --color=border:{sh['line']},gutter:-1,query:{c['fg']} --pointer='▌' --marker='▎'"
 """)
+
+    # ---- btop (btop/themes/tide.theme links here). An empty main_bg is no background at all:
+    # the terminal's own shows through, glass included.
+    ramps = {
+        "temp":      (c["ok"], c["warn"], c["crit"]),
+        "cpu":       (c["accent"], c["warn"], c["crit"]),
+        "process":   (c["accent"], c["warn"], c["crit"]),
+        "used":      (sh["subtle"], c["accent"], p[14]),
+        "free":      (sh["subtle"], c["ok"], p[10]),
+        "available": (sh["subtle"], c["ok"], p[10]),
+        "cached":    (sh["subtle"], p[4], p[12]),
+        "download":  (sh["subtle"], c["accent"], p[14]),
+        "upload":    (sh["subtle"], p[5], p[13]),
+    }
+    btop = {
+        "main_bg": "", "main_fg": c["fg"], "title": c["fg"], "hi_fg": c["accent"],
+        "selected_bg": sh["hover"], "selected_fg": c["fg"],
+        "inactive_fg": sh["subtle"], "graph_text": sh["dim"], "meter_bg": sh["line"], "proc_misc": c["accent"],
+        "cpu_box": sh["surface_hi"], "mem_box": sh["surface_hi"], "net_box": sh["surface_hi"], "proc_box": sh["surface_hi"],
+        "div_line": sh["line"],
+        "proc_pause_bg": term["selection"], "proc_follow_bg": term["selection"],
+        "proc_banner_bg": sh["hover"], "proc_banner_fg": c["fg"],
+        "followed_bg": term["selection"], "followed_fg": c["fg"],
+        **{f"{k}_{at}": col for k, cols in ramps.items() for at, col in zip(("start", "mid", "end"), cols)},
+    }
+    write("btop.theme", f"# {HEADER}\n" + "".join(f'theme[{k}]="{v}"\n' for k, v in btop.items()))
 
     # ---- Starship: its own config plus the Tide palette (it can't include files)
     with open(os.path.join(HERE, "..", "starship", "starship.toml"), encoding="utf-8") as f:
@@ -318,6 +344,7 @@ def reload():
         cur = tomllib.load(f)["cursor"]
     run("hyprctl", "setcursor", cur["theme"], str(cur["size"]))   # live, without logging out
     run("pkill", "-USR2", "-x", "ghostty")          # Ghostty: reload config
+    run("pkill", "-USR2", "-x", "btop")             # btop: the same
     # Waybar re-reads its config and style on SIGUSR2. Restarting it instead would orphan
     # its scripts' watchers. Start it only if it isn't running.
     if subprocess.run(["pkill", "-USR2", "-x", "waybar"]).returncode != 0:
@@ -325,7 +352,7 @@ def reload():
     # Quickshell panels: Tide.qml is generated, so its change isn't seen as an edit
     for shell in ("tide", "launcher", "appswitch", "overview"):
         subprocess.run(["qs", "-c", shell, "ipc", "call", "shell", "reload"], capture_output=True)
-    print("reloaded Hyprland, Ghostty, Waybar, Quickshell")
+    print("reloaded Hyprland, Ghostty, btop, Waybar, Quickshell")
 
 
 if __name__ == "__main__":

@@ -21,6 +21,7 @@ DIRS=(
   .config/yazi
   .config/starship
   .config/bat
+  .config/btop/themes
   .config/nvim
 )
 
@@ -64,6 +65,14 @@ for p in "${DIRS[@]}" "${FILES[@]}"; do link "$p"; done
 
 echo "==> Tide: generating each app's theme files from tide.toml"
 python3 "$HOME/.config/tide/apply.py"
+
+# btop rewrites its btop.conf when it quits, so that file isn't in the repo. Pick the Tide
+# theme in it, unless another one has been chosen.
+if command -v btop >/dev/null; then
+  conf="$HOME/.config/btop/btop.conf"
+  [ -f "$conf" ] || btop --default-config > "$conf"
+  sed -i 's/^color_theme = "Default"$/color_theme = "tide"/' "$conf"
+fi
 
 echo "==> Launcher: hiding apps that aren't on the allowlist"
 python3 "$HOME/.config/quickshell/launcher/sync-allowlist.py"

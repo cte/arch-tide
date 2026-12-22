@@ -15,6 +15,7 @@ The repo mirrors the home folder. Real paths such as `~/.config/hypr` are symlin
 | `.config/ghostty/` | The terminal |
 | `.config/yazi/` | The file manager; `make_theme.py` builds `theme.toml` |
 | `.config/nvim/`, `starship/`, `bat/` | Editor, prompt and pager |
+| `.config/btop/themes/` | btop's Tide theme, with no background of its own so the terminal's glass shows through (btop rewrites `btop.conf` itself, so that isn't here) |
 | `.config/gtk-*/settings.ini` | Dark preference for GTK apps |
 | `.config/systemd/user/dropbox.service.d/` | Runs Dropbox's self-updating copy (stops a restart loop) |
 | `.local/share/applications/` | Yazi as the folder handler; ChatGPT run natively on Wayland |
@@ -39,6 +40,7 @@ sudo ~/.config/tide/system/install.sh
 `link.sh` replaces anything already at the linked paths (`--force`), then:
 
 - runs `tide/apply.py`, which writes `gen/`, sets the cursor, and builds the notification icons
+- turns on btop's Tide theme, unless you've picked another
 - hides launcher apps that aren't on the allowlist
 - makes Yazi the folder handler
 - fixes Wispr Flow's icon name
