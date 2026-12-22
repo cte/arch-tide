@@ -33,6 +33,7 @@ FILES=(
   .config/gtk-4.0/settings.ini
   .config/spotify-launcher.conf
   .config/systemd/user/dropbox.service.d/override.conf
+  .config/systemd/user/xdg-desktop-portal-hyprland.service.d/override.conf
   .local/share/applications/chatgpt.desktop
   .local/share/applications/yazi-ghostty.desktop
 )

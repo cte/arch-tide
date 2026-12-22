@@ -18,6 +18,7 @@ The repo mirrors the home folder. Real paths such as `~/.config/hypr` are symlin
 | `.config/btop/themes/` | btop's Tide theme, with no background of its own so the terminal's glass shows through (btop rewrites `btop.conf` itself, so that isn't here) |
 | `.config/gtk-*/settings.ini` | Dark preference for GTK apps |
 | `.config/systemd/user/dropbox.service.d/` | Runs Dropbox's self-updating copy (stops a restart loop) |
+| `.config/systemd/user/xdg-desktop-portal-hyprland.service.d/` | Raises the portal's open-file limit (it leaks some per monitor added; when full, global shortcuts such as Wispr Flow's stop) |
 | `.local/share/applications/` | Yazi as the folder handler; ChatGPT run natively on Wayland |
 | `.zprofile` | Auto-login on tty1 starts Hyprland via `start-hyprland` |
 | `.zshrc` | Shell |
