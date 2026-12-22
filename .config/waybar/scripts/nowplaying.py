@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Waybar: what's playing (Spotify, or any MPRIS player with a track), left of the graphs.
 
-    (music) Song title       playing: the title, cut to 24 letters
+    (music) Song title       playing: the title, cut to 24 letters; Tide draws the album art
+                             over the icon (quickshell/tide/BarHover.qml)
     (music)                  paused: the icon alone, dimmer (class "paused"), so a paused
                              player left open doesn't take room all day; browsers only show
                              while they play (a paused video tab would otherwise stay all day)
@@ -85,8 +86,9 @@ def render(players):
     playing = p.props.playback_status == Playerctl.PlaybackStatus.PLAYING
     title, artist, album = field(p.get_title), field(p.get_artist), field(p.get_album)
     short = title if len(title) <= TITLE_MAX else title[:TITLE_MAX - 1].rstrip() + "…"
-    # Only the icon in Lucide: it has blank glyphs for some letters, so text can't fall back
-    icon = f"<span font_family='lucide'>{ICON}</span>"
+    # Only the icon in Lucide: it has blank glyphs for some letters, so text can't fall back.
+    # 12pt: 16px, the album art's size; Tide draws the art over it (quickshell/tide/BarHover.qml)
+    icon = f"<span font_family='lucide' font_size='12pt'>{ICON}</span>"
     tip = "\n".join(x for x in [html.escape(title), html.escape("  ·  ".join(x for x in [artist, album] if x))] if x)
     tip += "\n" + ("Playing" if playing else "Paused") + f" in {html.escape(p.props.player_name.title())}"
     tip += "\nClick for the controls  ·  middle-click to " + ("pause" if playing else "play")

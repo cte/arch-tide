@@ -19,8 +19,10 @@
 //     icon (more when the battery shows its percentage); the graphs are the 70 px before them,
 //     2 px apart. Scrolling there sets the volume, as it did in Waybar. What's playing comes
 //     just before the graphs, 2 px apart, as wide as nowplaying.py says (tide-nowplaying-
-//     label.txt, measured with Pango as Waybar lays it out); middle-click plays or pauses. The power menu has no
-//     block of its own: it opens from quick settings, in the same corner, which stays lit.
+//     label.txt, measured with Pango as Waybar lays it out); middle-click plays or pauses.
+//     The album art, 18 px, covers its music icon (16 px, 8 px in), dimmed while paused as
+//     the icon is. The power menu has no block of its own: it opens from quick settings, in
+//     the same corner, which stays lit.
 
 import QtQuick
 import Quickshell
@@ -28,6 +30,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.UPower
 import Quickshell.Wayland
+import Quickshell.Widgets
 
 Scope {
     id: bh
@@ -136,6 +139,16 @@ Scope {
             }
             Zone { id: zGraphs;  strip: strip; name: "system";   x: zQuick.x - 2 - width; width: 70 }
             Zone { id: zMusic;   strip: strip; name: "music";    x: zGraphs.x - 2 - width; width: bh.musicWidth; visible: width > 0
+                ClippingRectangle {     // the album art, over Waybar's music icon
+                    id: artBox
+                    readonly property var player: bh.glance.player
+                    visible: art.status === Image.Ready
+                    x: 7; y: 10; width: 18; height: 18; radius: 4         // the bar's middle; covers the 16 px icon
+                    color: "transparent"
+                    opacity: player && player.isPlaying ? 1 : 0.6
+                    Image { id: art; anchors.fill: parent; asynchronous: true; fillMode: Image.PreserveAspectCrop
+                            source: artBox.player ? artBox.player.trackArtUrl : ""; sourceSize { width: 36; height: 36 } }
+                }
                 TapHandler {
                     acceptedButtons: Qt.MiddleButton
                     onTapped: Quickshell.execDetached([Quickshell.env("HOME") + "/.config/waybar/scripts/nowplaying.py", "toggle"])

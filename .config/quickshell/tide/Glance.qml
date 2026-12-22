@@ -24,7 +24,7 @@
 //   the player   the player the bar shows (waybar/scripts/nowplaying.py: one that's playing,
 //                else a paused one that isn't a browser): cover, title, artist and album, the
 //                track's progress (click to seek), back / play-pause / next (Space, Left and
-//                Right too), and "Open Spotify" (or the player's name) to bring it forward; the
+//                Right too), and an open icon at the top right to bring the player forward; the
 //                cover and title do that too
 // System page (click the CPU/memory graphs):
 //   rings      CPU, GPU (amdgpu's gpu_busy_percent), memory and disk (/), and network
@@ -114,7 +114,7 @@ Scope {
         "arrow-down": 0xE042, "arrow-up": 0xE04A, "gpu": 0xE66A, "x": 0xE1B2,
         "terminal": 0xE181, "app-window": 0xE426, "cog": 0xE30B,
         "chevron-down": 0xE06D, "log-out": 0xE10E, "arrow-left-right": 0xE24A, "calendar": 0xE063,
-        "music": 0xE122, "play": 0xE13C, "pause": 0xE12E, "skip-back": 0xE15F, "skip-forward": 0xE160
+        "music": 0xE122, "external-link": 0xE0B9, "play": 0xE13C, "pause": 0xE12E, "skip-back": 0xE15F, "skip-forward": 0xE160
     })
     function glyph(name) { return String.fromCodePoint(ic[name] || ic["cloud"]); }
 
@@ -1265,8 +1265,13 @@ Scope {
                                     fillMode: Image.PreserveAspectCrop; asynchronous: true; sourceSize { width: 152; height: 152 } }
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: gl.showPlayer() }
                         }
+                        NavButton {     // bring the player forward
+                            anchors { top: parent.top; right: parent.right; topMargin: -4; rightMargin: -4 }
+                            icon: "external-link"
+                            onClicked: gl.showPlayer()
+                        }
                         Column {
-                            anchors { left: art.right; leftMargin: 14; right: parent.right; verticalCenter: parent.verticalCenter }
+                            anchors { left: art.right; leftMargin: 14; right: parent.right; rightMargin: 26; verticalCenter: parent.verticalCenter }
                             spacing: 2
                             Label { width: Math.min(implicitWidth, parent.width); text: gl.player ? gl.player.trackTitle : ""
                                     font.weight: Font.DemiBold; font.pixelSize: Tide.sizeTitle
@@ -1325,14 +1330,6 @@ Scope {
                             MouseArea { id: nextMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: parent.can ? Qt.PointingHandCursor : Qt.ArrowCursor
                                         onClicked: if (parent.can) gl.player.next() }
                         }
-                    }
-                    Label {    // bring the player forward
-                        visible: !!gl.player
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: "Open " + (gl.player ? gl.player.identity : "")
-                        color: openMouse.containsMouse ? Tide.fg : Tide.accent; font.pixelSize: Tide.sizeSmall
-                        MouseArea { id: openMouse; anchors.fill: parent; anchors.margins: -6; hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor; onClicked: gl.showPlayer() }
                     }
                 }
 

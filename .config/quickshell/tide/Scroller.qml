@@ -7,6 +7,8 @@
 //   bar     a scroll bar at the right edge while the list overflows: thin, wider under the
 //           pointer; drag the thumb, or press above or below it to jump there. Keep `gutter`
 //           px free at the list's right, so the bar doesn't cover anything you click.
+//   drag    off: a Flickable lets you pull the list itself, as on a phone, the opposite way
+//           to the bar (pull down, it scrolls up); desktop lists don't.
 // The launcher shares this file (quickshell/launcher/Scroller.qml links here).
 import QtQuick
 
@@ -22,6 +24,7 @@ Item {
     anchors.fill: parent
     z: 10
     function scrollTo(y) { flick.contentY = Math.max(0, Math.min(range, y)); }
+    Component.onCompleted: flick.interactive = false
 
     // A touchpad swipe comes in phases, with the distance in pixels; a mouse wheel has no
     // phase, and its pixel distance (Wayland gives one too) is tiny, so it goes by notches.
@@ -40,7 +43,7 @@ Item {
         id: bar
         visible: sc.overflow
         anchors { top: parent.top; bottom: parent.bottom; right: parent.right }
-        width: 10
+        width: 12                     // the gutter: easy to catch
         hoverEnabled: true
         cursorShape: Qt.ArrowCursor
         property real grab: 0         // where in the thumb it was pressed
