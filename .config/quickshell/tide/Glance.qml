@@ -22,8 +22,8 @@
 //              "Google Calendar"); once signed in, the account beside the day opens a menu:
 //              Open Google Calendar, Switch account, Sign out.
 // Music page (click the music icon or the song in the bar):
-//   the player   the player the bar shows (waybar/scripts/nowplaying.py: one that's playing,
-//                else a paused one that isn't a browser): cover, title, artist and album, the
+//   the player   Spotify, as in the bar (waybar/scripts/nowplaying.py; other players, such
+//                as a browser's video, are left alone): cover, title, artist and album, the
 //                track's progress (click to seek), back / play-pause / next (Space, Left and
 //                Right too), and an open icon at the top right to bring the player forward; the
 //                cover and title do that too
@@ -250,17 +250,9 @@ Scope {
         onTriggered: { const d = new Date(); if (d.toDateString() !== gl.today.toDateString()) gl.today = d; }
     }
 
-    // ---- music (MPRIS: Spotify, browsers, ...) -------------------------------------------
-    // The player the bar shows (nowplaying.py): one that's playing, else a paused one that
-    // isn't a browser (a paused video tab lingers), else any with a track. Players without a
-    // title are skipped: a browser tab that once played something lingers untitled.
-    readonly property var player: {
-        const ps = Mpris.players.values.filter(p => p.trackTitle);
-        for (const p of ps) if (p.isPlaying) return p;
-        const browser = /chrom|firefox|brave|vivaldi|edge|opera|zen/i;
-        const kept = ps.filter(p => !browser.test((p.identity || "") + " " + (p.dbusName || "")));
-        return kept.length ? kept[0] : ps.length ? ps[0] : null;
-    }
+    // ---- music (Spotify, through MPRIS) -------------------------------------------------
+    // Spotify, with a track loaded, as the bar shows it (nowplaying.py); no other player
+    readonly property var player: Mpris.players.values.find(p => /\.spotify$/i.test(p.dbusName || "") && p.trackTitle) || null
     Timer {   // MPRIS doesn't stream the position; ask for it while it can move
         running: gl.open && gl.page === "music" && gl.player !== null && gl.player.isPlaying
         interval: 1000; repeat: true

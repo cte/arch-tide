@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
-"""Waybar: what's playing (Spotify, or any MPRIS player with a track), left of the graphs.
+"""Waybar: what's playing on Spotify, left of the graphs.
 
     (music) Song title       playing: the title, cut to 24 letters; Tide draws the album art
                              over the icon (quickshell/tide/BarHover.qml)
-    (music)                  paused: the icon alone, dimmer (class "paused"), so a paused
-                             player left open doesn't take room all day; browsers only show
-                             while they play (a paused video tab would otherwise stay all day)
-                             nothing with a track: hidden
+    (music)                  paused: the icon (the art) alone, dimmer (class "paused"), so
+                             Spotify left open doesn't take room all day
+                             Spotify not running, or nothing loaded: hidden
 
-Players without a title are skipped: a browser tab that once played something lingers as an
-untitled player. One that's playing wins, as on quick settings' now-playing card (quickshell/
-tide/Glance.qml's music panel). Event-driven through libplayerctl, so it costs nothing
-while idle.
+Spotify only: other players (a video in a browser, say) never take the block over, as with
+the music panel (quickshell/tide/Glance.qml). Event-driven through libplayerctl, so it
+costs nothing while idle.
 
 Click: the music panel (quickshell/tide/Glance.qml), with the cover and the controls; Tide
 answers the pointer here (BarHover.qml), so this writes the block's width, measured as Waybar
@@ -45,7 +43,7 @@ except (ImportError, ValueError):
 
 ICON = ""                 # Lucide: music
 TITLE_MAX = 24
-BROWSERS = ("chromium", "chrome", "firefox", "brave", "vivaldi", "edge", "opera", "zen")
+PLAYER = "spotify"           # playerctl's name for it
 RUN = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
 SHOWN = os.path.join(RUN, "tide-nowplaying.txt")
 LABEL = os.path.join(RUN, "tide-nowplaying-label.txt")
@@ -67,13 +65,12 @@ def field(get):
 
 
 def pick(players):
-    titled = [p for p in players if field(p.get_title)]
-    for p in titled:
-        if p.props.playback_status == Playerctl.PlaybackStatus.PLAYING:
+    """Spotify, playing or paused, with a track loaded; else None."""
+    for p in players:
+        if p.props.player_name == PLAYER and field(p.get_title) and p.props.playback_status in (
+                Playerctl.PlaybackStatus.PLAYING, Playerctl.PlaybackStatus.PAUSED):
             return p
-    paused = [p for p in titled if p.props.playback_status == Playerctl.PlaybackStatus.PAUSED
-              and not p.props.player_name.lower().startswith(BROWSERS)]
-    return paused[0] if paused else None
+    return None
 
 
 def render(players):
@@ -109,6 +106,8 @@ def main():
             last = out
 
     def manage(name):
+        if name.name != PLAYER:          # only Spotify's events wake this
+            return
         p = Playerctl.Player.new_from_name(name)
         for signal in ("playback-status", "metadata"):
             p.connect(signal, update)
