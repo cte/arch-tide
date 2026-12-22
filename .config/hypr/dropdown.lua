@@ -11,20 +11,21 @@ local M = {}
 M.CLASS = "tide.dropdown"   -- Ghostty's --class: its own app ID, so rules can find it
 
 function M.setup(mainMod)
-    -- Showing the workspace while it is empty starts the terminal on it
+    -- Showing the workspace while it is empty starts the terminal on it, at 80x24. Ghostty
+    -- doesn't count its padding (ghostty/config) in the size it is asked for, so 4 columns
+    -- and 2 rows are added to make room for it.
     hl.workspace_rule({
         workspace        = "special:dropdown",
-        on_created_empty = "ghostty --class=" .. M.CLASS,
+        on_created_empty = "ghostty --class=" .. M.CLASS .. " --window-width=84 --window-height=26",
     })
 
-    -- 70% of the screen wide, a bit under half its height, centred 8px below the 40px bar
+    -- Centred, 8px below the 40px bar; Ghostty picks the size (above)
     hl.window_rule({
         name  = "dropdown-terminal",
         match = { class = "^tide\\.dropdown$" },
 
         float     = true,
-        size      = "(monitor_w*0.7) (monitor_h*0.46)",
-        move      = "(monitor_w*0.15) 48",
+        move      = "((monitor_w-window_w)/2) 48",
         workspace = "special:dropdown",
     })
 
