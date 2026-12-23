@@ -11,13 +11,16 @@ local M = {}
 M.CLASS = "tide.dropdown"   -- Ghostty's --class: its own app ID, so rules can find it
 
 function M.setup(mainMod)
-    -- Showing the workspace while it is empty starts the terminal on it, at 80x24. Ghostty
-    -- doesn't count its padding (ghostty/config) in the size it is asked for, so 4 columns
-    -- and 2 rows are added to make room for it.
-    hl.workspace_rule({
-        workspace        = "special:dropdown",
-        on_created_empty = "ghostty --class=" .. M.CLASS .. " --window-width=84 --window-height=26",
-    })
+    -- Hyprland creates the workspace when it is first shown, and again after the terminal was
+    -- closed. If it is empty, start the terminal on it, at 80x24. (It isn't empty when the
+    -- terminal's own window created it: hidden again before the window had appeared.)
+    -- Ghostty doesn't count its padding (ghostty/config) in the size it is asked for, so
+    -- 4 columns and 2 rows are added to make room for it.
+    hl.on("workspace.created", function(ws)
+        if ws.name == "special:dropdown" and ws.is_empty then
+            hl.exec_cmd("ghostty --class=" .. M.CLASS .. " --window-width=84 --window-height=26")
+        end
+    end)
 
     -- Centred, 8px below the 40px bar; Ghostty picks the size (above)
     hl.window_rule({
