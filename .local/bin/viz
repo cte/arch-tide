@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""The sound you hear as a wave of coloured pixels, in the terminal: solid at the bottom,
+breaking up into loose pixels that drift off the top.
+
+cava does the listening (raw levels); this draws them, since cava itself has only plain bars
+(`cava`, in Tide's colours: ~/.config/cava). Colours are Tide's tokens (tide/tide.toml).
+
+    viz [aurora|sunset|tide]      c: next colours    q: quit
+"""
+import json
+import math
+import os
+import random
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+import tty
+
+FPS = 40
+SOURCE = os.environ.get("VIZ_SOURCE", "auto")       # auto: what you hear, never the microphone
+# Ordered dither: which pixels go first as the wave thins out
+BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+
+
+def rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def gradients():
+    """Bottom to top, and the bottom row's colour where it's silent."""
+    with open(os.path.expanduser("~/.config/tide/gen/tide.json"), encoding="utf-8") as f:
+        t = json.load(f)
+    c, s, p = t["color"], t["shade"], t["terminal"]["palette"]
+    return {
+        "Aurora": [p[5], p[4], c["accent"], c["ok"], p[10]],
+        "Sunset": [p[4], p[5], c["crit"], c["warn"], p[11]],
+        "Tide": [s["surface_hi"], s["subtle"], c["accent"], p[14], c["fg"]],
+    }, rgb(s["surface"])
+
+
+def ramp(stops, n=64):
+    cols, out = [rgb(s) for s in stops], []
+    for i in range(n):
+        x = i / (n - 1) * (len(cols) - 1)
+        k = min(int(x), len(cols) - 2)
+        out.append(tuple(round(a + (b - a) * (x - k)) for a, b in zip(cols[k], cols[k + 1])))
+    return out
+
+
+class Picture:
+    """A pixel is one column wide and half a row tall: square in the terminal's font."""
+
+    def __init__(self, cols, rows, stops, floor):
+        self.cols, self.rows, self.full = cols, rows, rows * 2
+        self.colours, self.floor = ramp(stops), floor
+        self.sparks = []                            # [x, y, speed, life]
+
+    def pixel(self, x, y, h, now):
+        if y >= h:
+            return self.floor if y == 0 else None
+        solid = 0.45 * h                            # no holes below this
+        if y > solid and 0.95 * (y - solid) / (h - solid) > (BAYER[y % 4][x % 4] + 0.5) / 16:
+            return None
+        # Partly by height on screen, partly by height in this column, so quiet parts still
+        # show some of the gradient; and the colours drift slowly from side to side.
+        drift = 0.10 * math.sin(6.3 * x / self.cols + now * 0.5)
+        g = 0.5 * y / self.full + 0.55 * y / max(h, 6) + drift
+        return self.colours[int(max(0, min(1, g)) * 63)]
+
+    def drift_off(self, levels):
+        """Loose pixels: more from the loud parts, fading as they rise."""
+        for x, v in enumerate(levels):
+            if v > 0.12 and random.random() < 0.05 * v:
+                self.sparks.append([x, v * self.full * 0.9, random.uniform(0.25, 0.7), 1.0])
+        shown, keep = {}, []
+        for s in self.sparks:
+            s[1] += s[2]
+            s[3] -= 0.035
+            if random.random() < 0.08:
+                s[0] += random.choice((-1, 1))
+            if s[3] > 0 and s[1] < self.full:
+                keep.append(s)
+                c = self.colours[int((0.35 + 0.65 * s[1] / self.full) * 63)]
+                shown[(s[0], int(s[1]))] = tuple(round(v * (0.35 + 0.65 * s[3])) for v in c)
+        self.sparks = keep
+        return shown
+
+    def frame(self, levels, now):
+        heights = [round(v * self.full) for v in levels]
+        loose = self.drift_off(levels)
+        lines = []
+        for r in range(self.rows):
+            top, out, last = self.full - 1 - 2 * r, [], (None, None)
+            for x in range(self.cols):
+                a = loose.get((x, top)) or self.pixel(x, top, heights[x], now)
+                b = loose.get((x, top - 1)) or self.pixel(x, top - 1, heights[x], now)
+                # Empty halves have no colour at all, so the terminal's glass shows through
+                if a and b:
+                    colour, ch = ((a, None), "█") if a == b else ((a, b), "▀")
+                elif a or b:
+                    colour, ch = (a or b, None), "▀" if a else "▄"
+                else:
+                    colour, ch = (None, None), " "
+                if colour != last:
+                    out.append("\x1b[0m")
+                    if colour[0]:
+                        out.append("\x1b[38;2;%d;%d;%dm" % colour[0])
+                    if colour[1]:
+                        out.append("\x1b[48;2;%d;%d;%dm" % colour[1])
+                    last = colour
+                out.append(ch)
+            lines.append("".join(out))
+        return lines
+
+
+def wave(v):
+    """Rounds single spikes off, so the levels read as one wave."""
+    n = len(v)
+    return [min(1, 1.25 * (v[max(0, i - 2)] + 2 * v[max(0, i - 1)] + 4 * v[i]
+                           + 2 * v[min(n - 1, i + 1)] + v[min(n - 1, i + 2)]) / 10) for i in range(n)]
+
+
+class Listener:
+    """cava, one level per column."""
+
+    def __init__(self, bars):
+        self.bars, self.levels, self.buf = bars, [0.0] * bars, b""
+        self.conf = tempfile.NamedTemporaryFile("w", prefix="viz-", suffix=".conf")
+        self.conf.write(f"[general]\nframerate={FPS}\nbars={bars}\nhigher_cutoff_freq=12000\n"
+                        f"[input]\nmethod=pipewire\nsource={SOURCE}\n"
+                        "[output]\nmethod=raw\nraw_target=/dev/stdout\ndata_format=ascii\n"
+                        "ascii_max_range=1000\nchannels=mono\n"
+                        "[smoothing]\nmonstercat=1\nnoise_reduction=80\n")
+        self.conf.flush()
+        self.p = subprocess.Popen(["cava", "-p", self.conf.name], stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+    def read(self):
+        """Takes in what cava wrote; True if there's a new frame (only the latest counts)."""
+        data = os.read(self.p.stdout.fileno(), 65536)
+        if not data:
+            raise EOFError
+        *lines, self.buf = (self.buf + data).split(b"\n")
+        for line in reversed(lines):
+            f = line.split(b";")
+            if len(f) > self.bars and f[self.bars - 1].isdigit():
+                self.levels = wave([int(v if v.isdigit() else 0) / 1000 for v in f[:self.bars]])
+                return True
+        return False
+
+    def stop(self):
+        self.p.terminate()
+        self.p.wait()
+        self.conf.close()
+
+
+def main():
+    stops, floor = gradients()
+    names = list(stops)
+    want = sys.argv[1].title() if sys.argv[1:] else names[0]
+    if want not in names or not shutil.which("cava") or not (sys.stdin.isatty() and sys.stdout.isatty()):
+        sys.exit("viz needs cava (sudo pacman -S cava)" if want in names and not shutil.which("cava")
+                 else "viz draws in a terminal" if want in names
+                 else __doc__.split("\n\n")[-1].strip("\n"))
+    out, keys = sys.stdout, sys.stdin.fileno()
+    was = termios.tcgetattr(keys)
+    resized = [False]
+    signal.signal(signal.SIGWINCH, lambda *_: resized.__setitem__(0, True))
+    for s in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, lambda *_: sys.exit(0))
+    listener, label_until = None, 0
+    problem = ""
+
+    def start():
+        nonlocal listener
+        cols, rows = os.get_terminal_size(out.fileno())
+        if listener is None or listener.bars != cols:
+            if listener:
+                listener.stop()
+            listener = Listener(cols)
+        out.write("\x1b[0m\x1b[2J")
+        return Picture(cols, rows, stops[want], floor)
+
+    try:
+        tty.setcbreak(keys)
+        out.write("\x1b[?1049h\x1b[?25l")
+        picture = start()
+        while True:
+            ready = select.select([keys, listener.p.stdout], [], [], 1)[0]
+            if resized[0]:
+                resized[0] = False
+                picture = start()
+                continue
+            if keys in ready:
+                k = os.read(keys, 1)
+                if k in (b"q", b"\x1b", b""):
+                    return
+                if k == b"c":
+                    want = names[(names.index(want) + 1) % len(names)]
+                    picture.colours = ramp(stops[want])
+                    label_until = time.time() + 1.5
+            if listener.p.stdout in ready and listener.read():
+                body = "".join(f"\x1b[{i};1H{line}\x1b[0m" for i, line in
+                               enumerate(picture.frame(listener.levels, time.monotonic()), 1))
+                if time.time() < label_until:
+                    body += f"\x1b[2;3H{want}"
+                out.write(f"\x1b[?2026h{body}\x1b[?2026l")       # the whole frame at once
+                out.flush()
+    except KeyboardInterrupt:
+        pass
+    except EOFError:
+        problem = "viz: cava stopped (is PipeWire running?)"
+    finally:
+        if listener:
+            listener.stop()
+        out.write("\x1b[0m\x1b[?25h\x1b[?1049l")
+        out.flush()
+        termios.tcsetattr(keys, termios.TCSADRAIN, was)
+    if problem:
+        sys.exit(problem)
+
+
+if __name__ == "__main__":
+    main()

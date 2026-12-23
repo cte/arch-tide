@@ -17,6 +17,7 @@ The repo mirrors the home folder. Real paths such as `~/.config/hypr` are symlin
 | `.config/nvim/`, `starship/`, `bat/` | Editor, prompt and pager |
 | `.config/btop/themes/` | btop's Tide theme, with no background of its own so the terminal's glass shows through (btop rewrites `btop.conf` itself, so that isn't here) |
 | `.config/cava/` | The terminal visualizer (`cava`): whatever is playing, in Tide's colours |
+| `.local/bin/viz` | `viz` in a terminal: what's playing as a wave of pixels that dissolves at the top (<kbd>c</kbd> changes the colours: aurora, sunset, tide; <kbd>q</kbd> quits). cava does the listening |
 | `.config/gtk-*/settings.ini` | Dark preference for GTK apps |
 | `.config/systemd/user/dropbox.service.d/` | Runs Dropbox's self-updating copy (stops a restart loop) |
 | `.config/systemd/user/xdg-desktop-portal-hyprland.service.d/` | Raises the portal's open-file limit (it leaks some per monitor added; when full, global shortcuts such as Wispr Flow's stop) |
