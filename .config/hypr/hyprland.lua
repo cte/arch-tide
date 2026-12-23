@@ -608,6 +608,13 @@ hl.layer_rule({
     no_anim      = true,
     order        = -1,
 })
+-- The small spectrum beside the song (BarHover.qml), in front of that strip.
+hl.layer_rule({
+    name         = "tide-spectrum",
+    match        = { namespace = "^tide-spectrum$" },
+    no_anim      = true,
+    order        = -2,
+})
 hl.layer_rule({
     name         = "blur-palette",
     match        = { namespace = "^launcher$" },

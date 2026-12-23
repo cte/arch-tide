@@ -8,7 +8,8 @@
 //   QuickSettings.qml  quick settings (the bar's system icons)
 //   Glance.qml     calendar, weather and system rings (the bar's clock)
 //   Notifications.qml  notification pop-ups and history; NotificationCard.qml
-//   BarHover.qml   with a panel open, hovering another bar block opens its panel instead
+//   BarHover.qml   with a panel open, hovering another bar block opens its panel instead;
+//                  the spectrum beside the song (Spectrum.qml: cava, on Spotify's sound only)
 // Look comes from Tide.qml, generated from ~/.config/tide/tide.toml.
 
 import QtQuick

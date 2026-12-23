@@ -8,6 +8,7 @@ bluez
 bluez-utils
 brightnessctl
 btop
+cava
 chatgpt-bin
 clang
 cliphist

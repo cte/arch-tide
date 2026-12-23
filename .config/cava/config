@@ -1,0 +1,19 @@
+## cava in the terminal: whatever is playing, in Tide's colours (themes/tide, which links to
+## tide/gen/cava.theme). The bar's small spectrum has its own: quickshell/tide/spectrum.conf.
+## Keys: up/down sensitivity, left/right bar width, q quits.
+
+[general]
+framerate = 60
+bar_width = 2
+bar_spacing = 1
+
+[input]
+method = pipewire
+# what you hear, never the microphone
+source = auto
+
+[output]
+method = noncurses
+
+[color]
+theme = 'tide'

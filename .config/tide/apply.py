@@ -2,7 +2,7 @@
 """Write Tide's design tokens (tide.toml) out in each app's own format, into gen/.
 
     ~/.config/tide/apply.py            regenerate gen/*
-    ~/.config/tide/apply.py --reload   ... and reload Hyprland, Waybar, Ghostty, btop
+    ~/.config/tide/apply.py --reload   ... and reload Hyprland, Waybar, Ghostty, btop, cava
                                        (Quickshell reloads by itself when its files change)
 
 It also applies the cursor (tide.toml [cursor]) outside gen/: GTK's cursor settings and
@@ -173,6 +173,11 @@ export FZF_DEFAULT_OPTS="--color=bg:-1,bg+:{sh['hover']},fg:{p[7]},fg+:{c['fg']}
         **{f"{k}_{at}": col for k, cols in ramps.items() for at, col in zip(("start", "mid", "end"), cols)},
     }
     write("btop.theme", f"# {HEADER}\n" + "".join(f'theme[{k}]="{v}"\n' for k, v in btop.items()))
+
+    # ---- cava (cava/themes/tide links here). No background of its own, as with btop.
+    ramp = (sh["subtle"], c["accent"], p[14])
+    write("cava.theme", f"# {HEADER}\n[color]\nbackground = default\ngradient = 1\n"
+          + "".join(f"gradient_color_{i} = '{col}'\n" for i, col in enumerate(ramp, 1)))
 
     # ---- Starship: its own config plus the Tide palette (it can't include files)
     with open(os.path.join(HERE, "..", "starship", "starship.toml"), encoding="utf-8") as f:
@@ -345,6 +350,7 @@ def reload():
     run("hyprctl", "setcursor", cur["theme"], str(cur["size"]))   # live, without logging out
     run("pkill", "-USR2", "-x", "ghostty")          # Ghostty: reload config
     run("pkill", "-USR2", "-x", "btop")             # btop: the same
+    run("pkill", "-USR2", "-x", "cava")             # cava: its colours
     # Waybar re-reads its config and style on SIGUSR2. Restarting it instead would orphan
     # its scripts' watchers. Start it only if it isn't running.
     if subprocess.run(["pkill", "-USR2", "-x", "waybar"]).returncode != 0:
@@ -352,7 +358,7 @@ def reload():
     # Quickshell panels: Tide.qml is generated, so its change isn't seen as an edit
     for shell in ("tide", "launcher", "appswitch", "overview"):
         subprocess.run(["qs", "-c", shell, "ipc", "call", "shell", "reload"], capture_output=True)
-    print("reloaded Hyprland, Ghostty, btop, Waybar, Quickshell")
+    print("reloaded Hyprland, Ghostty, btop, cava, Waybar, Quickshell")
 
 
 if __name__ == "__main__":

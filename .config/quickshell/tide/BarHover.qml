@@ -21,7 +21,8 @@
 //     just before the graphs, 2 px apart, as wide as nowplaying.py says (tide-nowplaying-
 //     label.txt, measured with Pango as Waybar lays it out); middle-click plays or pauses.
 //     The album art, 18 px, covers its music icon (16 px, 8 px in), dimmed while paused as
-//     the icon is. The power menu has no block of its own: it opens from quick settings, in
+//     the icon is. While it plays, the spectrum (Spectrum.qml) fills the room nowplaying.py
+//     leaves between the art and the title. The power menu has no block of its own: it opens from quick settings, in
 //     the same corner, which stays lit.
 
 import QtQuick
@@ -84,7 +85,11 @@ Scope {
     // ---- the right: what's playing, its width from nowplaying.py (0: nothing) -----------
     FileView { id: musicFile;   path: bh.run + "/tide-nowplaying-label.txt"; printErrors: false
                watchChanges: true; onFileChanged: reload() }
-    readonly property real musicWidth: { const w = musicFile.loaded ? parseInt(musicFile.text()) : 0; return w > 0 ? w : 0; }
+    readonly property var musicParts: musicFile.loaded ? musicFile.text().trim().split("\t") : []
+    readonly property real musicWidth: { const w = parseInt(musicParts[0]); return w > 0 ? w : 0; }
+    // where nowplaying.py left room for the spectrum, from the block's left edge (0: no room)
+    readonly property real spectrumX: { const x = parseInt(musicParts[1]); return x > 0 ? x : 0; }
+    Spectrum { id: spectrum; on: bh.spectrumX > 0 && !!bh.glance.player && bh.glance.player.isPlaying }
 
     // ---- the right: battery's percentage shows at 25 % and below (config.jsonc) ----------
     readonly property var battery: UPower.displayDevice
@@ -151,6 +156,39 @@ Scope {
                 TapHandler {
                     acceptedButtons: Qt.MiddleButton
                     onTapped: Quickshell.execDetached([Quickshell.env("HOME") + "/.config/waybar/scripts/nowplaying.py", "toggle"])
+                }
+            }
+        }
+    }
+
+    // The spectrum, in a window of its own no bigger than it is: every frame redraws only that
+    // much of the screen, not the whole strip and the blurred bar under it.
+    Variants {
+        model: Quickshell.screens
+        PanelWindow {
+            id: spec
+            required property var modelData
+            screen: modelData
+            readonly property var monitor: Hyprland.monitorFor(modelData)
+            visible: spectrum.on && !(monitor && monitor.activeWorkspace && monitor.activeWorkspace.hasFullscreen)
+            anchors { top: true; right: true }
+            // the blocks to the music's right, as in the strip above
+            margins { top: 11; right: 8 + bh.controlsWidth + 2 + 70 + 2 + bh.musicWidth - bh.spectrumX - implicitWidth }
+            implicitWidth: 18; implicitHeight: 16               // five 2px bars, 2px apart
+            exclusionMode: ExclusionMode.Ignore
+            color: "transparent"
+            mask: Region {}                                     // clicks go to the strip
+            WlrLayershell.namespace: "tide-spectrum"
+            WlrLayershell.layer: WlrLayer.Top                   // in front of the strip: hypr/hyprland.lua
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            Repeater {
+                model: 5
+                Rectangle {
+                    required property int index
+                    x: index * 4; width: 2; radius: 1
+                    height: 2 + Math.round(spectrum.levels[index] * 28) / 2       // half pixels: real ones at 2x
+                    y: (16 - height) / 2
+                    color: Tide.accent
                 }
             }
         }

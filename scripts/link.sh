@@ -32,6 +32,7 @@ FILES=(
   .config/gtk-3.0/settings.ini
   .config/gtk-4.0/settings.ini
   .config/spotify-launcher.conf
+  .config/cava/config
   .config/systemd/user/dropbox.service.d/override.conf
   .config/systemd/user/xdg-desktop-portal-hyprland.service.d/override.conf
   .local/share/applications/chatgpt.desktop
@@ -66,6 +67,7 @@ for p in "${DIRS[@]}" "${FILES[@]}"; do link "$p"; done
 
 echo "==> Tide: generating each app's theme files from tide.toml"
 python3 "$HOME/.config/tide/apply.py"
+link .config/cava/themes/tide      # now that gen/ has it (cava adds files of its own beside it)
 
 # btop rewrites its btop.conf when it quits, so that file isn't in the repo. Pick the Tide
 # theme in it, unless another one has been chosen.

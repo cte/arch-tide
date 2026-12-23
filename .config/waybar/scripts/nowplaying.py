@@ -2,7 +2,9 @@
 """Waybar: what's playing on Spotify, left of the graphs.
 
     (music) Song title       playing: the title, cut to 24 letters; Tide draws the album art
-                             over the icon (quickshell/tide/BarHover.qml)
+                             over the icon (quickshell/tide/BarHover.qml), and a small spectrum
+                             of the sound in a gap before the title (Spectrum.qml), if cava is
+                             installed and reduce_motion (tide.toml) is off
     (music)                  paused: the icon (the art) alone, dimmer (class "paused"), so
                              Spotify left open doesn't take room all day
                              Spotify not running, or nothing loaded: hidden
@@ -13,7 +15,8 @@ costs nothing while idle.
 
 Click: the music panel (quickshell/tide/Glance.qml), with the cover and the controls; Tide
 answers the pointer here (BarHover.qml), so this writes the block's width, measured as Waybar
-lays it out (textwidth.py), to $XDG_RUNTIME_DIR/tide-nowplaying-label.txt (nothing: hidden).
+lays it out (textwidth.py), to $XDG_RUNTIME_DIR/tide-nowplaying-label.txt (nothing: hidden), then
+a tab and where the spectrum goes, if it does.
 
     nowplaying.py          run continuously as a custom module (return-type json)
     nowplaying.py open     bring Spotify forward (its workspace too), or start it
@@ -22,6 +25,7 @@ lays it out (textwidth.py), to $XDG_RUNTIME_DIR/tide-nowplaying-label.txt (nothi
 import html
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -50,11 +54,31 @@ LABEL = os.path.join(RUN, "tide-nowplaying-label.txt")
 PAD = {"playing": 8 + 10, "paused": 8 + 8}      # style.css: #custom-nowplaying's padding
 
 
-def show_width(text, cls):
-    """The block's width in the bar, for BarHover.qml; nothing when hidden."""
+# Room for the spectrum: its 18px and 6 more before the title. A space, widened (letter spacing
+# is in 1024ths of a point; 0.75 pt = 1 px; not all of it lands ahead of the title), since a
+# label can't hold an empty box.
+GAP = f"<span letter_spacing='{29 * 768}'> </span>"
+
+
+def has_spectrum():
+    try:
+        with open(os.path.expanduser("~/.config/tide/gen/tide.json"), encoding="utf-8") as f:
+            still = json.load(f)["accessibility"]["reduce_motion"]
+    except (OSError, ValueError, KeyError):
+        still = False
+    return not still and shutil.which("cava") is not None and textwidth.Pango is not None
+
+
+SPECTRUM = has_spectrum()
+
+
+def show_width(text, cls, before=""):
+    """The block's width in the bar, for BarHover.qml; nothing when hidden. `before` is the text
+    ahead of the spectrum, if it shows: its width is where the spectrum starts."""
     w = textwidth.width(text) if text else None
+    x = textwidth.width(before) if before else None
     with open(LABEL, "w", encoding="utf-8") as f:
-        f.write(str(w + PAD[cls]) if w else "")
+        f.write((str(w + PAD[cls]) + (f"\t{x + 8}" if x else "")) if w else "")
 
 
 def field(get):
@@ -89,8 +113,12 @@ def render(players):
     tip = "\n".join(x for x in [html.escape(title), html.escape("  ·  ".join(x for x in [artist, album] if x))] if x)
     tip += "\n" + ("Playing" if playing else "Paused") + f" in {html.escape(p.props.player_name.title())}"
     tip += "\nClick for the controls  ·  middle-click to " + ("pause" if playing else "play")
-    text, cls = (f"{icon}  {html.escape(short)}", "playing") if playing else (icon, "paused")
-    show_width(text, cls)
+    before = f"{icon}  " if playing and SPECTRUM else ""
+    if playing:
+        text, cls = f"{icon}  {GAP if before else ''}{html.escape(short)}", "playing"
+    else:
+        text, cls = icon, "paused"
+    show_width(text, cls, before)
     return {"text": text, "class": cls, "tooltip": tip}
 
 

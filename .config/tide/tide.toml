@@ -10,6 +10,7 @@
 #   Starship  .zshrc                   STARSHIP_CONFIG=.../tide/gen/starship.toml (starship.toml + palette)
 #   fzf       .zshrc                   source .../tide/gen/fzf.zsh
 #   btop      btop/themes/tide.theme   links to gen/btop.theme
+#   cava      cava/themes/tide         links to gen/cava.theme
 #   Neovim    nvim/.../colorscheme.lua reads gen/tide.json
 #   Yazi      yazi/make_theme.py       reads gen/tide.json when it rebuilds theme.toml
 #   Quickshell (switcher, palette, OSD, power menu, quick settings, notifications)   Tide.qml -> gen/Tide.qml
