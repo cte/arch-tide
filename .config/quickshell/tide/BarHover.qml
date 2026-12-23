@@ -20,12 +20,14 @@
 //     2 px apart. Scrolling there sets the volume, as it did in Waybar. What's playing comes
 //     just before the graphs, 2 px apart, as wide as nowplaying.py says (tide-nowplaying-
 //     label.txt, measured with Pango as Waybar lays it out); middle-click plays or pauses.
+//     Waybar only keeps the room; the title and artist are drawn here, so they can scroll.
 //     The album art, 18 px, covers its music icon (16 px, 8 px in), dimmed while paused as
-//     the icon is. While it plays, the spectrum (Spectrum.qml) fills the room nowplaying.py
-//     leaves between the art and the title. The power menu has no block of its own: it opens from quick settings, in
-//     the same corner, which stays lit.
+//     the icon is. While it plays, the spectrum (Spectrum.qml) sits between the art and the
+//     title. The power menu has no block of its own: it opens from quick settings, in the
+//     same corner, which stays lit.
 
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
@@ -89,6 +91,13 @@ Scope {
     readonly property real musicWidth: { const w = parseInt(musicParts[0]); return w > 0 ? w : 0; }
     // where nowplaying.py left room for the spectrum, from the block's left edge (0: no room)
     readonly property real spectrumX: { const x = parseInt(musicParts[1]); return x > 0 ? x : 0; }
+    // the title's place and room, then the title and the artist
+    readonly property real songX: parseInt(musicParts[2]) || 0
+    readonly property real songRoom: parseInt(musicParts[3]) || 0
+    readonly property string songTitle: musicParts[4] || ""
+    readonly property string songArtist: musicParts[5] || ""
+    // from the screen's right edge to the music block's left one, as the strip places it
+    readonly property real musicFromRight: 8 + controlsWidth + 2 + 70 + 2 + musicWidth
     Spectrum { id: spectrum; on: bh.spectrumX > 0 && !!bh.glance.player && bh.glance.player.isPlaying }
 
     // ---- the right: battery's percentage shows at 25 % and below (config.jsonc) ----------
@@ -172,8 +181,7 @@ Scope {
             readonly property var monitor: Hyprland.monitorFor(modelData)
             visible: spectrum.on && !(monitor && monitor.activeWorkspace && monitor.activeWorkspace.hasFullscreen)
             anchors { top: true; right: true }
-            // the blocks to the music's right, as in the strip above
-            margins { top: 11; right: 8 + bh.controlsWidth + 2 + 70 + 2 + bh.musicWidth - bh.spectrumX - implicitWidth }
+            margins { top: 11; right: bh.musicFromRight - bh.spectrumX - implicitWidth }
             implicitWidth: 18; implicitHeight: 16               // five 2px bars, 2px apart
             exclusionMode: ExclusionMode.Ignore
             color: "transparent"
@@ -190,6 +198,82 @@ Scope {
                     y: (16 - height) / 2
                     color: Tide.accent
                 }
+            }
+        }
+    }
+
+    // The title and the artist, also in a window their own size, for when they scroll. If they
+    // don't fit: a few seconds after the song starts they glide along to the end, wait, and
+    // glide back, then again every half minute. The cut end is faded. With reduce_motion they
+    // stay put and end in an ellipsis.
+    Variants {
+        model: Quickshell.screens
+        PanelWindow {
+            id: song
+            required property var modelData
+            screen: modelData
+            readonly property var monitor: Hyprland.monitorFor(modelData)
+            visible: bh.songTitle !== "" && !(monitor && monitor.activeWorkspace && monitor.activeWorkspace.hasFullscreen)
+            anchors { top: true; right: true }
+            margins { top: 5; right: bh.musicFromRight - bh.songX - bh.songRoom }
+            implicitWidth: Math.max(1, bh.songRoom); implicitHeight: 28
+            exclusionMode: ExclusionMode.Ignore
+            color: "transparent"
+            mask: Region {}                                     // clicks go to the strip
+            WlrLayershell.namespace: "tide-song"
+            WlrLayershell.layer: WlrLayer.Top                   // in front of the strip: hypr/hyprland.lua
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+            readonly property bool still: Tide.normal === 0     // reduce_motion
+            readonly property real over: Math.max(0, Math.ceil(words.width - bh.songRoom))
+            readonly property bool scrolls: over > 2 && !still
+            readonly property string key: bh.songTitle + "\t" + bh.songArtist + "\t" + scrolls + visible
+            onKeyChanged: Qt.callLater(begin)
+            Component.onCompleted: begin()
+            function begin() { glide.stop(); words.x = 0; if (scrolls && visible) glide.start(); }
+
+            Item {
+                id: view
+                anchors.fill: parent
+                clip: true
+                layer.enabled: song.scrolls
+                layer.smooth: true
+                layer.textureSize: Qt.size(width * 2, height * 2)
+                layer.effect: MultiEffect { maskEnabled: true; maskSource: fade; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
+                Row {
+                    id: words
+                    spacing: 7
+                    anchors.verticalCenter: parent.verticalCenter
+                    Text { text: bh.songTitle; color: Tide.fg; font: barFont.font; textFormat: Text.PlainText; elide: Text.ElideRight
+                           width: song.still ? Math.min(implicitWidth, bh.songRoom) : implicitWidth }
+                    Text { text: bh.songArtist; color: Tide.dim; font: barFont.font; textFormat: Text.PlainText; elide: Text.ElideRight; visible: text !== ""
+                           width: song.still ? Math.max(0, Math.min(implicitWidth, bh.songRoom - x)) : implicitWidth }
+                }
+            }
+            Rectangle {     // what shows: all but the last 14px at an end with more beyond it
+                id: fade
+                anchors.fill: parent
+                visible: false
+                layer.enabled: true
+                readonly property real band: 14 / Math.max(28, width)
+                readonly property real hidLeft: Math.min(1, -words.x / 14)
+                readonly property real hidRight: Math.min(1, (song.over + words.x) / 14)
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0;               color: Qt.rgba(0, 0, 0, 1 - fade.hidLeft) }
+                    GradientStop { position: fade.band;       color: "black" }
+                    GradientStop { position: 1 - fade.band;   color: "black" }
+                    GradientStop { position: 1;               color: Qt.rgba(0, 0, 0, 1 - fade.hidRight) }
+                }
+            }
+            SequentialAnimation {
+                id: glide
+                loops: Animation.Infinite
+                PauseAnimation { duration: 5000 }
+                NumberAnimation { target: words; property: "x"; to: -song.over; duration: 600 + song.over * 28; easing.type: Easing.InOutSine }
+                PauseAnimation { duration: 2500 }
+                NumberAnimation { target: words; property: "x"; to: 0; duration: 600 + song.over * 14; easing.type: Easing.InOutSine }
+                PauseAnimation { duration: 25000 }
             }
         }
     }

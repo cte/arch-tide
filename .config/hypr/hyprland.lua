@@ -608,10 +608,10 @@ hl.layer_rule({
     no_anim      = true,
     order        = -1,
 })
--- The small spectrum beside the song (BarHover.qml), in front of that strip.
+-- What's playing: the small spectrum and the song (BarHover.qml), in front of that strip.
 hl.layer_rule({
-    name         = "tide-spectrum",
-    match        = { namespace = "^tide-spectrum$" },
+    name         = "tide-song",
+    match        = { namespace = "^tide-(spectrum|song)$" },
     no_anim      = true,
     order        = -2,
 })
